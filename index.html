@@ -2135,7 +2135,11 @@
                 zoomControl: false,
                 attributionControl: true,
                 tap: false,
-                preferCanvas: true
+                // SVG keeps route geometry visually synchronized during pinch zoom;
+                // Canvas redraws can appear to lag on some mobile browsers.
+                preferCanvas: false,
+                zoomAnimation: true,
+                markerZoomAnimation: true
             }).setView([state.userLat, state.userLng], 15);
 
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -2621,15 +2625,16 @@
                 const arrowEl = document.getElementById('userGpsArrowEl');
                 if (state.isNavigating) {
                     if (state.navFreePan) {
-                        const lockedDeg = (-state.lockedPanHeading).toFixed(2);
-                        const lockedTransform = `translate3d(-50%, -50%, 0) rotate(${lockedDeg}deg)`;
-                        if (rotatorEl && rotatorEl.style.transform !== lockedTransform) {
-                            rotatorEl.style.transform = lockedTransform;
+                        // Manual map inspection uses north-up orientation. This avoids
+                        // inverted/diagonal drag perception caused by dragging Leaflet
+                        // inside a CSS-rotated parent container.
+                        const northUpTransform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                        if (rotatorEl && rotatorEl.style.transform !== northUpTransform) {
+                            rotatorEl.style.transform = northUpTransform;
                         }
-                        if (arrowEl) {
-                            const relDeg = ((state.renderHeading - state.lockedPanHeading + 360) % 360).toFixed(2);
-                            arrowEl.style.transform = `rotate(${relDeg}deg)`;
-                        }
+                        // Keep the live GPS marker oriented to the actual travel heading
+                        // while the map itself remains north-up during free-pan.
+                        if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                     } else {
                         const mapRotDeg = (-state.renderHeading).toFixed(2);
                         const mapRotTransform = `translate3d(-50%, -50%, 0) rotate(${mapRotDeg}deg)`;
