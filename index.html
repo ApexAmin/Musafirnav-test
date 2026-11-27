@@ -4414,23 +4414,44 @@
             return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
         }
 
+        function prayerDateKey(value) {
+            if (value == null) return null;
+            const raw = String(value).trim();
+            let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+            m = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+            if (m) return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+            m = raw.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[-\s](\d{4})$/);
+            if (m) {
+                const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+                const month = months[m[2].toLowerCase()];
+                if (month) return `${m[3]}-${String(month).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+            }
+            return null;
+        }
+
         function extractPrayerTimes(payload) {
             const candidates = [
-                payload?.prayerTime, payload?.prayer_times,
-                payload?.data?.prayerTime, payload?.data?.prayer_times,
+                payload?.prayerTime, payload?.prayer_times, payload?.prayerTimes,
+                payload?.data?.prayerTime, payload?.data?.prayer_times, payload?.data?.prayerTimes,
                 payload?.data, payload
             ];
             let rows = [];
             for (const candidate of candidates) {
                 if (Array.isArray(candidate)) { rows = candidate; break; }
-                if (candidate && typeof candidate === 'object') { rows = [candidate]; break; }
+                if (candidate && typeof candidate === 'object') {
+                    if (candidate.prayerTime && Array.isArray(candidate.prayerTime)) { rows = candidate.prayerTime; break; }
+                    if (candidate.prayer_times && Array.isArray(candidate.prayer_times)) { rows = candidate.prayer_times; break; }
+                    if (candidate.prayerTimes && Array.isArray(candidate.prayerTimes)) { rows = candidate.prayerTimes; break; }
+                    if (candidate.fajr != null || candidate.subuh != null || candidate.dhuhr != null || candidate.zohor != null) { rows = [candidate]; break; }
+                }
             }
             if (!rows.length) return null;
             const today = getLocalPrayerDateKey();
-            const row = rows.find(item => {
-                const date = String(item?.date || item?.tarikh || '').trim();
-                return date === today || date === today.split('-').reverse().join('-');
-            }) || rows[0];
+            const datedRows = rows.filter(item => prayerDateKey(item?.date || item?.tarikh || item?.tanggal));
+            const row = datedRows.length
+                ? datedRows.find(item => prayerDateKey(item?.date || item?.tarikh || item?.tanggal) === today)
+                : (rows.length === 1 ? rows[0] : null);
             if (!row || typeof row !== 'object') return null;
             const raw = {
                 Subuh: row.fajr ?? row.subuh ?? row.Subuh,
@@ -4445,7 +4466,7 @@
                 const clock = normalizePrayerClock(value);
                 if (clock) times[name] = clock;
             }
-            return Object.keys(times).length === 6 ? { times, date: row.date || row.tarikh || payload.date || null } : null;
+            return Object.keys(times).length === 6 ? { times, date: row.date || row.tarikh || row.tanggal || payload.date || null } : null;
         }
 
         async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
@@ -4463,9 +4484,13 @@
         async function loadPrayerTimesForZone(zoneCode) {
             const todayKey = getLocalPrayerDateKey();
             const cacheKey = `musafir_prayer_${zoneCode}_${todayKey}`;
+            const now = new Date();
+            const month = now.getMonth() + 1;
+            const year = now.getFullYear();
             const providers = [
                 { name: 'e-Solat JAKIM melalui solat.my', url: `https://solat.my/api/daily/${encodeURIComponent(zoneCode)}` },
-                { name: 'WaktuSolat API (data JAKIM)', url: `https://api.waktusolat.app/v2/solat/${encodeURIComponent(zoneCode)}` }
+                { name: 'WaktuSolat API (data JAKIM)', url: `https://api.waktusolat.app/v2/solat/${encodeURIComponent(zoneCode)}` },
+                { name: 'WaktuSolat Online (data JAKIM)', url: `https://api.waktusolat.online/api/solat/${encodeURIComponent(zoneCode)}?month=${month}&year=${year}` }
             ];
             let lastError = null;
             for (const provider of providers) {
