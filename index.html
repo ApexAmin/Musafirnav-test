@@ -279,15 +279,30 @@
         }
 
         #map {
+            /* Keep Leaflet's coordinate viewport equal to the visible screen.
+               The oversized parent exists only as a rotation canvas; it must
+               not become Leaflet's map-size/gesture coordinate system. */
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            top: 50%;
+            left: 50%;
+            width: 100vw;
+            height: 100vh;
+            transform: translate3d(-50%, -50%, 0);
+            overflow: visible !important;
             background: transparent;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
             user-select: none;
+        }
+
+        /* Allow buffered tiles outside the screen-sized Leaflet viewport to
+           remain visible while the oversized rotation canvas turns. */
+        #map .leaflet-pane,
+        #map .leaflet-map-pane,
+        #map .leaflet-tile-pane,
+        #map .leaflet-overlay-pane,
+        #map .leaflet-marker-pane {
+            overflow: visible;
         }
 
         /* Keep Leaflet's tile, SVG-overlay and marker panes on Leaflet's own
@@ -2146,6 +2161,11 @@
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 subdomains: 'abc',
+                // Load a generous tile margin so the screen-sized Leaflet
+                // viewport still has map coverage when its parent rotates.
+                keepBuffer: 4,
+                updateWhenZooming: true,
+                updateWhenIdle: false,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
