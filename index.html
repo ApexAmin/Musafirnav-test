@@ -2494,9 +2494,10 @@
                         if (typeof heading === 'number' && Number.isFinite(heading) && speedMps >= 2.2) {
                             const candidate = (heading + 360) % 360;
                             const headingDelta = Math.abs(((candidate - state.userHeading + 540) % 360) - 180);
-                            // Ignore small compass fluctuations on straight travel; larger changes
-                            // remain available for genuine turns and road changes.
-                            if (!state.headingReady || headingDelta >= 9) {
+                            // Stronger deadband: suppress small left/right compass swings so
+                            // the map stays steady on straight roads. Route maneuvers continue
+                            // to be driven by route-step progress, not this visual threshold.
+                            if (!state.headingReady || headingDelta >= 14) {
                                 state.userHeading = candidate;
                                 state.headingReady = true;
                             }
@@ -3824,7 +3825,10 @@
             }
 
             if (state.activeRoute) {
-                state.routeLine = L.polyline(state.activeRoute.polyCoords, { color: '#10b981', weight: 7, opacity: 0.92 }).addTo(state.map);
+                // A wider route corridor makes ordinary straight travel easier to read
+                // without suggesting a specific left/right lane. The route geometry still
+                // follows the selected maneuver at junctions, bends and exits.
+                state.routeLine = L.polyline(state.activeRoute.polyCoords, { color: '#10b981', weight: 11, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
             }
         }
