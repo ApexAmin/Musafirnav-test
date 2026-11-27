@@ -1662,6 +1662,9 @@
             lastRerouteAt: 0,
             watchId: null,
             activeZone: null,
+            prayerDataDate: null,
+            prayerDataSource: '',
+            prayerZoneLoading: false,
             prayerAlertInterval: null,
             notifiedPrayerKeys: {},
             jamakQasarPair: 'zohor_asar',
@@ -3471,7 +3474,7 @@
             const mosqueName = /\bmasjid\b/i.test(name);
             if (surauName) return 'surau';
             if (mosqueName || amenity === 'mosque' || building === 'mosque') return 'mosque';
-            if (building === 'prayer_hall') return 'surau';
+            if (building === 'prayer_hall' || amenity === 'prayer_room') return 'surau';
             if (amenity === 'place_of_worship' && String(tags.religion || '').toLowerCase().split(';').includes('muslim')) return 'other';
             return null;
         }
@@ -3510,7 +3513,7 @@
             try {
                 // One 20 km request avoids three sequential Overpass round trips.
                 const radius = 20000;
-                const query = `[out:json][timeout:25];(nwr["amenity"="mosque"](around:${radius},${userLat},${userLng});nwr["amenity"="place_of_worship"]["religion"~"(^|;)muslim(;|$)"](around:${radius},${userLat},${userLng}););out center 300;`;
+                const query = `[out:json][timeout:25];(nwr["amenity"="mosque"](around:${radius},${userLat},${userLng});nwr["building"="mosque"](around:${radius},${userLat},${userLng});nwr["building"="prayer_hall"](around:${radius},${userLat},${userLng});nwr["amenity"="prayer_room"](around:${radius},${userLat},${userLng});nwr["amenity"="place_of_worship"]["religion"~"(^|;)muslim(;|$)"](around:${radius},${userLat},${userLng}););out center 300;`;
                 const data = await fetchOverpassJson(query, 24000);
                 places = normalizeMosqueElements(data.elements);
                 if (places.length) {
@@ -4371,18 +4374,124 @@
             }, 1000);
         }
 
-        function detectNearestJakimZone(lat, lng) {
-            let best = JAKIM_ZONES[0];
-            let minD = Infinity;
-            JAKIM_ZONES.forEach(z => {
-                const d = haversineMeters(lat, lng, z.lat, z.lng);
-                if (d < minD) {
-                    minD = d;
-                    best = z;
-                }
-            });
-            state.activeZone = best;
+        function getLocalPrayerDateKey(date = new Date()) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function normalizePrayerClock(value) {
+            if (value == null) return null;
+            const raw = String(value).trim();
+            const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+            if (!match) return null;
+            let hour = Number(match[1]);
+            const minute = Number(match[2]);
+            const meridiem = (match[3] || '').toUpperCase();
+            if (minute > 59 || hour > 23) return null;
+            if (meridiem === 'PM' && hour < 12) hour += 12;
+            if (meridiem === 'AM' && hour === 12) hour = 0;
+            return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        }
+
+        function extractPrayerTimes(payload) {
+            const row = Array.isArray(payload?.prayerTime) ? payload.prayerTime[0] :
+                (Array.isArray(payload?.data?.prayerTime) ? payload.data.prayerTime[0] :
+                (payload?.prayerTime && typeof payload.prayerTime === 'object' ? payload.prayerTime : payload?.data || payload));
+            if (!row || typeof row !== 'object') return null;
+            const raw = {
+                Subuh: row.fajr ?? row.subuh ?? row.Subuh,
+                Syuruk: row.syuruk ?? row.sunrise ?? row.Syuruk,
+                Zohor: row.dhuhr ?? row.zuhr ?? row.zohor ?? row.Zohor,
+                Asar: row.asr ?? row.Asar,
+                Maghrib: row.maghrib ?? row.Maghrib,
+                Isyak: row.isha ?? row.ishak ?? row.isyak ?? row.Isyak
+            };
+            const times = {};
+            for (const [name, value] of Object.entries(raw)) {
+                const clock = normalizePrayerClock(value);
+                if (clock) times[name] = clock;
+            }
+            return Object.keys(times).length === 6 ? { times, date: row.date || row.tarikh || payload.date || null } : null;
+        }
+
+        async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(url, { method: 'GET', cache: 'no-store', signal: controller.signal, headers: { 'Accept': 'application/json' } });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return await response.json();
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function loadPrayerTimesForZone(zoneCode) {
+            const todayKey = getLocalPrayerDateKey();
+            const cacheKey = `musafir_prayer_${zoneCode}_${todayKey}`;
+            try {
+                // solat.my republishes JAKIM e-Solat data and exposes daily zone schedules.
+                const payload = await fetchJsonWithTimeout(`https://solat.my/api/daily/${encodeURIComponent(zoneCode)}`);
+                const extracted = extractPrayerTimes(payload);
+                if (!extracted) throw new Error('Format waktu solat tidak dikenali');
+                state.activeZone.times = extracted.times;
+                state.prayerDataDate = todayKey;
+                state.prayerDataSource = 'e-Solat JAKIM melalui solat.my';
+                try { localStorage.setItem(cacheKey, JSON.stringify({ times: extracted.times, savedAt: Date.now() })); } catch (_) {}
+                updateNextPrayerWidget();
+                if (state.prayerAlertInterval) startPrayerAlertMonitor();
+                return true;
+            } catch (error) {
+                console.warn('Daily prayer schedule fetch failed:', error);
+                try {
+                    const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+                    if (cached?.times && Object.keys(cached.times).length === 6) {
+                        state.activeZone.times = cached.times;
+                        state.prayerDataDate = todayKey;
+                        state.prayerDataSource = 'Cache hari ini (data JAKIM)';
+                        updateNextPrayerWidget();
+                        return true;
+                    }
+                } catch (_) {}
+                state.activeZone.times = {};
+                state.prayerDataDate = null;
+                state.prayerDataSource = '';
+                updateNextPrayerWidget();
+                showToast(state.lang === 'ms' ? 'Waktu solat terkini gagal dimuat turun. Semak sambungan internet.' : 'Unable to load current prayer times. Check your internet connection.', 5000);
+                return false;
+            }
+        }
+
+        async function detectNearestJakimZone(lat, lng) {
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || state.prayerZoneLoading) return;
+            state.prayerZoneLoading = true;
+            let zoneCode = null;
+            let zoneName = '';
+            try {
+                const detected = await fetchJsonWithTimeout(`https://solat.my/api/detect?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}`);
+                zoneCode = detected.zone || detected.zone_code || detected.zoneCode || detected.code || detected.location?.zone || detected.location?.zone_code || detected.data?.zone || detected.data?.zone_code || null;
+                zoneName = detected.name || detected.location?.name || detected.location?.location || detected.data?.name || detected.data?.location || '';
+            } catch (error) {
+                console.warn('Automatic JAKIM zone detection failed; using nearest known zone as fallback:', error);
+            }
+            if (!zoneCode) {
+                let best = JAKIM_ZONES[0];
+                let minD = Infinity;
+                JAKIM_ZONES.forEach(z => {
+                    const d = haversineMeters(lat, lng, z.lat, z.lng);
+                    if (d < minD) { minD = d; best = z; }
+                });
+                zoneCode = best.code;
+                zoneName = best.name;
+            }
+            const known = JAKIM_ZONES.find(z => z.code === zoneCode);
+            state.activeZone = { code: zoneCode, name: zoneName || known?.name || zoneCode, times: {} };
             updateNextPrayerWidget();
+            await loadPrayerTimesForZone(zoneCode);
+            state.prayerZoneLoading = false;
+            if (state.gpsReady) startPrayerAlertMonitor();
         }
 
         function updateNextPrayerWidget() {
@@ -4394,6 +4503,13 @@
                 return;
             }
             const zone = state.activeZone;
+            if (!zone.times || !['Subuh','Zohor','Asar','Maghrib','Isyak'].every(k => normalizePrayerClock(zone.times[k]))) {
+                const lbl = document.getElementById('prayerNextLabel');
+                const timeEl = document.getElementById('prayerNextTime');
+                if (lbl) lbl.textContent = state.lang === 'ms' ? 'Memuatkan waktu solat' : 'Loading prayer times';
+                if (timeEl) timeEl.textContent = '--:--';
+                return;
+            }
             const now = new Date();
             const nowMins = now.getHours() * 60 + now.getMinutes();
             const order = ['Subuh', 'Zohor', 'Asar', 'Maghrib', 'Isyak'];
@@ -4423,7 +4539,11 @@
             }
             const zone = state.activeZone;
             const sub = document.getElementById('prayerZoneSubtitle');
-            if (sub) sub.textContent = `GPS • ${zone.code} (${zone.name})`;
+            if (sub) sub.textContent = `GPS • ${zone.code} (${zone.name})${state.prayerDataSource ? ' • ' + state.prayerDataSource : ''}`;
+            if (!zone.times || !Object.keys(zone.times).length) {
+                showToast(state.lang === 'ms' ? 'Waktu solat belum tersedia. Cuba lagi apabila internet stabil.' : 'Prayer times are not available yet. Try again when the connection is stable.', 4500);
+                return;
+            }
 
             const grid = document.getElementById('prayerListGrid');
             if (grid) {
@@ -4511,26 +4631,31 @@
             if (state.prayerAlertInterval) clearInterval(state.prayerAlertInterval);
             state.prayerAlertInterval = setInterval(() => {
                 updateNextPrayerWidget();
-                const zone = state.activeZone || JAKIM_ZONES[0];
+                if (state.prayerDataDate && state.prayerDataDate !== getLocalPrayerDateKey() && !state.prayerZoneLoading) {
+                    detectNearestJakimZone(state.userLat, state.userLng);
+                    return;
+                }
+                const zone = state.activeZone;
+                if (!zone?.times || !['Subuh','Zohor','Asar','Maghrib','Isyak'].every(k => normalizePrayerClock(zone.times[k]))) return;
                 const now = new Date();
                 const nowMins = now.getHours() * 60 + now.getMinutes();
-                const todayKey = now.toDateString();
+                const todayKey = getLocalPrayerDateKey(now);
 
                 ['Subuh', 'Zohor', 'Asar', 'Maghrib', 'Isyak'].forEach(pName => {
                     const [hh, mm] = zone.times[pName].split(':').map(Number);
                     const diff = (hh * 60 + mm) - nowMins;
-                    const key = `${todayKey}_${pName}_${diff}`;
-
-                    if (diff === 5 && !state.notifiedPrayerKeys[key]) {
-                        state.notifiedPrayerKeys[key] = true;
+                    const fiveMinKey = `${todayKey}_${pName}_5min`;
+                    const nowKey = `${todayKey}_${pName}_now`;
+                    if (diff <= 5 && diff >= 4 && !state.notifiedPrayerKeys[fiveMinKey]) {
+                        state.notifiedPrayerKeys[fiveMinKey] = true;
                         showToast(t('prayer_5min_alert').replace('{prayer}', pName).replace('{time}', zone.times[pName]), 5000);
-                    } else if (diff === 0 && !state.notifiedPrayerKeys[key]) {
-                        state.notifiedPrayerKeys[key] = true;
+                    } else if (diff <= 0 && diff >= -1 && !state.notifiedPrayerKeys[nowKey]) {
+                        state.notifiedPrayerKeys[nowKey] = true;
                         showToast(t('prayer_now_alert').replace('{prayer}', pName).replace('{time}', zone.times[pName]), 5000);
                         if (state.isNavigating) showPrayerRerouteBubble(pName);
                     }
                 });
-            }, 30000);
+            }, 15000);
         }
 
         // =========================================================================
