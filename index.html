@@ -2138,10 +2138,13 @@
                 // SVG keeps route geometry visually synchronized during pinch zoom;
                 // Canvas redraws can appear to lag on some mobile browsers.
                 preferCanvas: false,
-                // Disable animated zoom transitions on mobile WebViews/browsers:
-                // they can leave the SVG route visually offset while tiles settle.
-                zoomAnimation: false,
-                markerZoomAnimation: false
+                // Keep Leaflet zoom animation enabled so its zoomanim event scales
+                // the SVG overlay together with map tiles during an active pinch.
+                // Disabling this leaves SVG route geometry at its old screen size
+                // until the gesture ends and Leaflet performs the final reset.
+                zoomAnimation: true,
+                markerZoomAnimation: true,
+                zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
 
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
