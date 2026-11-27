@@ -3156,7 +3156,9 @@
                     `nwr["socket:ccs"]${around}`,
                     `nwr["socket:chademo"]${around}`,
                     `nwr["socket:tesla_supercharger"]${around}`,
-                    `nwr["fuel:electricity"="yes"]${around}`
+                    `nwr[~"^(socket:.*|charging_station:.*)$"~"."]${around}`,
+                    `nwr["fuel:electricity"="yes"]${around}`,
+                    `nwr["amenity"="fuel"]["fuel:electricity"="yes"]${around}`
                 ];
                 // Kuantan regression probe: when the user is within the 12 km search
                 // radius of the previously verified EVMap point, query a tight area
@@ -3166,6 +3168,7 @@
                     clauses.push(`nwr(around:300,${reference.lat},${reference.lng})["man_made"="charge_point"]`);
                     clauses.push(`nwr(around:300,${reference.lat},${reference.lng})["socket:type2"]`);
                     clauses.push(`nwr(around:300,${reference.lat},${reference.lng})["socket:ccs"]`);
+                    clauses.push(`nwr(around:300,${reference.lat},${reference.lng})[~"^(socket:.*|charging_station:.*)$"~"."]`);
                 }
                 const query = `[out:json][timeout:22];(${clauses.join(';')};);out center ${outputLimit};`;
                 const data = await fetchOverpassJson(query, 22000);
@@ -3244,8 +3247,8 @@
                     showToast(`${shortMessage} ${diagnostics || ''}`, 7000);
                 } else {
                     const emptyMessage = state.lang === 'ms'
-                        ? 'Carian selesai tetapi tiada pengecas EV dipaparkan dalam 12 km.'
-                        : 'Search completed but no EV charger was displayed within 12 km.';
+                        ? 'Overpass berjaya, tetapi tiada rekod pengecas EV yang sepadan ditemui dalam OSM sekitar 12 km. Ini tidak semestinya bermakna tiada pengecas fizikal di kawasan ini.'
+                        : 'Overpass responded, but no matching EV charger records were found in OSM within 12 km. This does not necessarily mean no physical charger exists nearby.';
                     showToast(`${emptyMessage} ${diagnostics || ''}`, 10000);
                 }
                 return;
