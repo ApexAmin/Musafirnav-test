@@ -300,6 +300,15 @@
             filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
         }
 
+        /* Samsung Internet can fail to composite filters applied to Leaflet's
+           transformed tile pane. Apply the same night filter to each tile there. */
+        html.samsung-internet.dark .leaflet-tile-pane {
+            filter: none !important;
+        }
+        html.samsung-internet.dark .leaflet-tile-pane .leaflet-tile {
+            filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
+        }
+
         .leaflet-tile {
             backface-visibility: hidden;
             image-rendering: auto;
@@ -2018,6 +2027,8 @@
         window.addEventListener('resize', () => syncDeviceViewportLayout(true));
 
         function applyThemeMode(mode) {
+            const ua = navigator.userAgent || '';
+            document.documentElement.classList.toggle('samsung-internet', /SamsungBrowser/i.test(ua));
             state.themeMode = ['dark', 'light', 'auto'].includes(mode) ? mode : 'dark';
             try { localStorage.setItem('musafir_theme_mode', state.themeMode); } catch (e) {}
 
@@ -3838,6 +3849,43 @@
             return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}, then in ${formatEnglishVoiceDistance(gap)}, ${secondText}`;
         }
 
+        // Build one announcement for a whole cluster of nearby simple turns,
+        // rather than repeatedly pairing turn 2 with turn 3 after turn 1.
+        function getNearbyVoiceTurnGroup(route, firstIdx, maxGap = 350, maxTurns = 4) {
+            if (!route || !Array.isArray(route.steps) || !isSimpleVoiceTurn(route.steps[firstIdx])) return [];
+            const group = [firstIdx];
+            const firstDistance = route.steps[firstIdx].polyStartMeters;
+            let previousDistance = firstDistance;
+            for (let i = firstIdx + 1; i < route.steps.length; i++) {
+                const step = route.steps[i];
+                if (!step || step.type === 'arrive') break;
+                if (['roundabout', 'rotary', 'exit', 'fork', 'merge', 'on ramp', 'off ramp'].includes(step.type)) break;
+                if (step.type !== 'turn') continue;
+                if (!isSimpleVoiceTurn(step)) break;
+                const distance = Number(step.polyStartMeters);
+                if (!Number.isFinite(distance) || distance - firstDistance > maxGap) break;
+                if (distance < previousDistance) break;
+                group.push(i);
+                previousDistance = distance;
+                if (group.length >= maxTurns) break;
+            }
+            return group;
+        }
+
+        function formatEnglishVoiceTurnGroup(route, indices, progressMeters) {
+            if (!indices || !indices.length) return '';
+            const firstStep = route.steps[indices[0]];
+            const parts = [formatEnglishVoiceStep(firstStep)];
+            for (let n = 1; n < indices.length; n++) {
+                const step = route.steps[indices[n]];
+                const gap = Math.max(0, step.polyStartMeters - route.steps[indices[n - 1]].polyStartMeters);
+                const phrase = formatEnglishVoiceStep(step);
+                parts.push(gap <= 120 ? `then ${phrase}` : `then in ${formatEnglishVoiceDistance(gap)}, ${phrase}`);
+            }
+            const distance = Math.max(0, firstStep.polyStartMeters - progressMeters);
+            return `In ${formatEnglishVoiceDistance(distance)}, ${parts.join(', ')}`;
+        }
+
         // Close-range confirmation for a maneuver already announced in a combined
         // advance cue: intentionally omit distance and road name.
         function formatEnglishVoiceShortTurn(step) {
@@ -4402,59 +4450,50 @@
                 return;
             }
 
-            // Guidance for close pairs:
-            // announce both turns once in advance. Do not repeat individual
-            // turn confirmations at either junction. Single turns and complex
-            // maneuvers retain the normal distance cue.
+            // Guidance for clusters of nearby turns. Mark every maneuver in the
+            // announced group as covered, so Chrome cannot announce turn 2 again
+            // as a fresh pair with turn 3 after turn 1 has been passed.
             if (!forceSpeak) {
-                const first = metrics.currentStep;
-                const second = metrics.upcomingStep;
-                const gap = second ? Math.max(0, second.polyStartMeters - first.polyStartMeters) : Infinity;
-                const combineTurns = isSimpleVoiceTurn(first) && isSimpleVoiceTurn(second) && gap <= 350;
+                const route = state.activeRoute;
+                const firstIdx = metrics.nextStepIdx;
+                const candidateGroup = getNearbyVoiceTurnGroup(route, firstIdx, 350, 4);
+                const hasGroup = candidateGroup.length >= 2;
 
-                // Never replace an announced pair with a later pair while either
-                // maneuver from the current pair is still being approached. This
-                // prevents GPS progress jitter / step-index changes from causing
-                // the same combined cue to be replayed for unrelated junctions.
-                if (combineTurns && !state.activeVoicePair) {
-                    const firstIdx = metrics.nextStepIdx;
-                    const secondIdx = metrics.upcomingTurnIdx;
-                    const pairKey = `pair-${firstIdx}-${secondIdx}`;
-                    const firstStep = state.activeRoute.steps[firstIdx];
-                    const secondStep = state.activeRoute.steps[secondIdx];
-                    const firstDistance = firstStep ? firstStep.polyStartMeters - metrics.progressMeters : Infinity;
-                    const secondDistance = secondStep ? secondStep.polyStartMeters - metrics.progressMeters : Infinity;
-                    // Only announce a pair while both turns are still ahead.
-                    if (firstDistance > 0 && secondDistance > 0 && firstDistance <= 1000 && !state.voiceCueFlags[pairKey]) {
-                        state.voiceCueFlags[pairKey] = true;
-                        state.activeVoicePair = { firstIdx, secondIdx, pairKey };
-                        speakText(formatEnglishVoiceInstruction(metrics));
-                    }
-                }
-
-                // Keep the pair active through both junctions, but remain silent
-                // at close range: the advance combined instruction is sufficient.
-                // Retire it only after the second junction has actually been passed.
-                const activePair = state.activeVoicePair;
-                if (activePair) {
-                    const secondStep = state.activeRoute.steps[activePair.secondIdx];
-                    if (secondStep) {
-                        const distToSecond = secondStep.polyStartMeters - metrics.progressMeters;
-                        if (distToSecond < -25) {
-                            state.voiceCueFlags[`completed-${activePair.firstIdx}-${activePair.secondIdx}`] = true;
-                            state.activeVoicePair = null;
-                        }
-                    } else {
+                if (state.activeVoicePair) {
+                    const active = state.activeVoicePair;
+                    const lastIdx = Number.isInteger(active.lastIdx) ? active.lastIdx : active.secondIdx;
+                    const lastStep = route.steps[lastIdx];
+                    if (!lastStep || metrics.progressMeters > lastStep.polyStartMeters + 25) {
+                        state.voiceCueFlags[`completed-${active.firstIdx}-${lastIdx}`] = true;
                         state.activeVoicePair = null;
                     }
                 }
 
-                if (!combineTurns && !state.activeVoicePair && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
+                if (!state.activeVoicePair && hasGroup) {
+                    const groupKey = `group-${candidateGroup.join('-')}`;
+                    const firstStep = route.steps[candidateGroup[0]];
+                    const firstDistance = firstStep.polyStartMeters - metrics.progressMeters;
+                    if (firstDistance > 0 && firstDistance <= 1000 && !state.voiceCueFlags[groupKey]) {
+                        state.voiceCueFlags[groupKey] = true;
+                        state.activeVoicePair = {
+                            firstIdx: candidateGroup[0],
+                            secondIdx: candidateGroup[1],
+                            lastIdx: candidateGroup[candidateGroup.length - 1],
+                            stepIdxs: candidateGroup.slice(),
+                            pairKey: groupKey
+                        };
+                        state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, candidateGroup[candidateGroup.length - 1]);
+                        speakText(formatEnglishVoiceTurnGroup(route, candidateGroup, metrics.progressMeters));
+                    }
+                }
+
+                const active = state.activeVoicePair;
+                if (active) {
+                    const coveredUntil = Number.isInteger(active.lastIdx) ? active.lastIdx : active.secondIdx;
+                    state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, coveredUntil);
+                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
                     state.lastSpokenStepIdx = metrics.nextStepIdx;
                     speakText(formatEnglishVoiceInstruction(metrics));
-                }
-                if (combineTurns && state.activeVoicePair) {
-                    state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, state.activeVoicePair.secondIdx);
                 }
             }
         }
