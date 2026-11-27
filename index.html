@@ -1657,6 +1657,8 @@
             lastFrameTime: 0,
             lastSimFrameTime: 0,
             lastSpokenStepIdx: -1,
+            voiceCueFlags: {},
+            activeVoicePair: null,
             _speakTimer: null,
             isRerouting: false,
             offRouteStrikes: 0,
@@ -3815,7 +3817,6 @@
             }
 
             const gap = Math.max(0, second.polyStartMeters - first.polyStartMeters);
-            // Keep the combined cue concise and only for genuinely close turns.
             if (gap > 350) {
                 return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}`;
             }
@@ -3825,6 +3826,20 @@
                 return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}, then ${secondText}`;
             }
             return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}, then in ${formatEnglishVoiceDistance(gap)}, ${secondText}`;
+        }
+
+        // Close-range confirmation for a maneuver already announced in a combined
+        // advance cue: intentionally omit distance and road name.
+        function formatEnglishVoiceShortTurn(step) {
+            if (!step) return '';
+            if (step.modifier && step.modifier.includes('uturn')) return 'Make a U-turn';
+            if (step.modifier && step.modifier.includes('right')) {
+                return step.modifier.includes('slight') ? 'Keep right' : 'Turn right';
+            }
+            if (step.modifier && step.modifier.includes('left')) {
+                return step.modifier.includes('slight') ? 'Keep left' : 'Turn left';
+            }
+            return 'Continue straight ahead';
         }
 
         function getManeuverIcon(type, mod) {
@@ -4140,6 +4155,8 @@
                         if (ok) {
                             if (state.isSimulating) state.simProgressMeters = 0;
                             state.lastSpokenStepIdx = -1;
+                            state.voiceCueFlags = {};
+                            state.activeVoicePair = null;
                             speakText(t('rerouted_voice'));
                         } else {
                             showToast(t('reroute_failed'), 3200);
@@ -4171,6 +4188,8 @@
             state.simProgressMeters = 0;
             state.headingReady = false;
             state.lastSpokenStepIdx = -1;
+            state.voiceCueFlags = {};
+            state.activeVoicePair = null;
             state.offRouteStrikes = 0;
             state.evNotified = false;
 
@@ -4320,9 +4339,22 @@
 
             const currentStep = route.steps[nextStepIdx];
             const distToManeuver = Math.max(0, currentStep.polyStartMeters - progressMeters);
-            const upcomingStep = route.steps[nextStepIdx + 1] || null;
+            // Look ahead to the next actual turn, skipping harmless straight/name
+            // steps that OSRM may insert between two nearby turns.
+            let upcomingTurnIdx = -1;
+            for (let i = nextStepIdx + 1; i < route.steps.length; i++) {
+                const candidate = route.steps[i];
+                if (candidate.type === 'arrive') break;
+                if (candidate.type === 'turn') {
+                    upcomingTurnIdx = i;
+                    break;
+                }
+                // Do not combine across complex maneuvers.
+                if (['roundabout', 'rotary', 'exit', 'fork', 'merge', 'on ramp', 'off ramp'].includes(candidate.type)) break;
+            }
+            const upcomingStep = upcomingTurnIdx >= 0 ? route.steps[upcomingTurnIdx] : null;
 
-            return { progressMeters, remainDist, remainDuration, nextStepIdx, currentStep, distToManeuver, upcomingStep };
+            return { progressMeters, remainDist, remainDuration, nextStepIdx, currentStep, distToManeuver, upcomingStep, upcomingTurnIdx };
         }
 
         function updateActiveNavigationProgress(forceSpeak = false) {
@@ -4357,17 +4389,63 @@
                 return;
             }
 
-            // Announce turns from farther away so normal GPS update intervals or
-            // brief position jumps do not skip the only spoken turn cue.
-            if (!forceSpeak && metrics.nextStepIdx !== state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
+            // Two-stage guidance for close pairs:
+            // 1) announce both turns early, with distances and road names;
+            // 2) near each junction, give only a short maneuver confirmation.
+            // Single turns and complex maneuvers retain the normal distance cue.
+            if (!forceSpeak) {
                 const first = metrics.currentStep;
                 const second = metrics.upcomingStep;
                 const gap = second ? Math.max(0, second.polyStartMeters - first.polyStartMeters) : Infinity;
                 const combineTurns = isSimpleVoiceTurn(first) && isSimpleVoiceTurn(second) && gap <= 350;
-                // Mark both steps as announced so the second turn is not repeated
-                // immediately after it was included in the combined instruction.
-                state.lastSpokenStepIdx = combineTurns ? metrics.nextStepIdx + 1 : metrics.nextStepIdx;
-                speakText(formatEnglishVoiceInstruction(metrics));
+
+                if (combineTurns) {
+                    const firstIdx = metrics.nextStepIdx;
+                    const secondIdx = metrics.upcomingTurnIdx;
+                    const pairKey = `pair-${firstIdx}-${secondIdx}`;
+                    if (metrics.distToManeuver <= 1000 && !state.voiceCueFlags[pairKey]) {
+                        state.voiceCueFlags[pairKey] = true;
+                        state.activeVoicePair = { firstIdx, secondIdx };
+                        speakText(formatEnglishVoiceInstruction(metrics));
+                    }
+                }
+
+                // Keep the pair alive after the first maneuver becomes the current
+                // step, so the second close-range cue is not lost at the step change.
+                const activePair = state.activeVoicePair;
+                if (activePair) {
+                    const routeSteps = state.activeRoute.steps;
+                    const firstStep = routeSteps[activePair.firstIdx];
+                    const secondStep = routeSteps[activePair.secondIdx];
+                    if (firstStep && secondStep) {
+                        const firstKey = `near-${activePair.firstIdx}`;
+                        const secondKey = `near-${activePair.secondIdx}`;
+                        const distToFirst = firstStep.polyStartMeters - metrics.progressMeters;
+                        const distToSecond = secondStep.polyStartMeters - metrics.progressMeters;
+
+                        if (distToFirst <= 120 && distToFirst >= -25 && !state.voiceCueFlags[firstKey]) {
+                            state.voiceCueFlags[firstKey] = true;
+                            speakText(formatEnglishVoiceShortTurn(firstStep));
+                        }
+                        if (distToSecond <= 120 && distToSecond >= -25 && !state.voiceCueFlags[secondKey]) {
+                            state.voiceCueFlags[secondKey] = true;
+                            speakText(formatEnglishVoiceShortTurn(secondStep));
+                        }
+                        if (distToSecond < -25 || (state.voiceCueFlags[firstKey] && state.voiceCueFlags[secondKey])) {
+                            state.activeVoicePair = null;
+                        }
+                    } else {
+                        state.activeVoicePair = null;
+                    }
+                }
+
+                if (!combineTurns && !state.activeVoicePair && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
+                    state.lastSpokenStepIdx = metrics.nextStepIdx;
+                    speakText(formatEnglishVoiceInstruction(metrics));
+                }
+                if (combineTurns && state.activeVoicePair) {
+                    state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, state.activeVoicePair.secondIdx);
+                }
             }
         }
 
