@@ -1856,11 +1856,8 @@
                     if (!('speechSynthesis' in window)) return;
                     const synth = window.speechSynthesis;
                     if (synth.paused) synth.resume();
-                    // Chrome/Android WebView sometimes pauses speechSynthesis after ~15s
-                    if (synth.speaking && !synth.paused) {
-                        synth.pause();
-                        synth.resume();
-                    }
+                    // Resume only when the browser has paused speech. Do not cycle
+                    // pause/resume during an utterance: some Android WebViews truncate it.
                 } catch (e) {}
             }, 9000);
         }
@@ -1932,16 +1929,16 @@
                 return;
             }
 
-            clearTimeout(state._speakTimer);
+            // Do not cancel an already scheduled phrase. Multiple navigation
+            // announcements must be allowed to play in order instead of dropping turns.
             state._speakTimer = setTimeout(() => {
                 try {
                     if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
                     const synth = window.speechSynthesis;
                     if (synth.paused) synth.resume();
 
-                    if (force && (synth.speaking || synth.pending)) {
-                        synth.cancel();
-                    }
+                    // Never cancel the active utterance for a new navigation phrase;
+                    // SpeechSynthesis queues it and finishes the current sentence first.
 
                     const utter = new SpeechSynthesisUtterance(clean);
                     const voice = state.selectedEnglishVoice || loadEnglishNavVoice();
@@ -4117,6 +4114,7 @@
                             speakText(t('rerouted_voice'));
                         } else {
                             showToast(t('reroute_failed'), 3200);
+                            speakText(t('reroute_failed'));
                         }
                     } finally {
                         state.isRerouting = false;
@@ -4186,7 +4184,10 @@
 
             requestNavigationWakeLock();
             updateActiveNavigationProgress(true);
-            speakText(t('nav_started_voice'), { force: true, cooldownMs: 0 });
+            // Let the user-gesture TTS warm-up settle before speaking the start phrase.
+            setTimeout(() => {
+                if (state.isNavigating) speakText(t('nav_started_voice'), { force: true, cooldownMs: 0 });
+            }, 450);
         }
 
         function stopNavigation(completed = false, keepPendingFinal = false) {
@@ -4327,7 +4328,9 @@
                 return;
             }
 
-            if (!forceSpeak && metrics.nextStepIdx !== state.lastSpokenStepIdx && metrics.distToManeuver <= 250) {
+            // Announce turns from farther away so normal GPS update intervals or
+            // brief position jumps do not skip the only spoken turn cue.
+            if (!forceSpeak && metrics.nextStepIdx !== state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
                 state.lastSpokenStepIdx = metrics.nextStepIdx;
                 const voiceDist = formatEnglishVoiceDistance(metrics.distToManeuver);
                 const voiceStep = formatEnglishVoiceStep(metrics.currentStep);
