@@ -2108,8 +2108,10 @@
             }
         }
 
-        function enableNavFreePan() {
-            if (!state.isNavigating || state._programmaticMoveDepth > 0) return;
+        function enableNavFreePan(fromUserGesture = false) {
+            // A real finger/mouse gesture must take priority over auto-follow,
+            // even if a recent programmatic map move is still settling.
+            if (!state.isNavigating || (!fromUserGesture && state._programmaticMoveDepth > 0)) return;
             if (!state.navFreePan) {
                 state.lockedPanHeading = state.renderHeading;
                 state.navFreePan = true;
@@ -2168,11 +2170,11 @@
             }); // Add to map only after a real GPS fix is received.
 
             state.map.on('dragstart', () => {
-                if (state.isNavigating && state._programmaticMoveDepth === 0) enableNavFreePan();
+                if (state.isNavigating) enableNavFreePan(true);
             });
             state.map.on('zoomstart', () => {
-                if (state.isNavigating && state._programmaticMoveDepth === 0 && state._userGestureActive) {
-                    enableNavFreePan();
+                if (state.isNavigating && state._userGestureActive) {
+                    enableNavFreePan(true);
                 }
             });
 
@@ -2200,7 +2202,7 @@
                 state._userGestureActive = true;
                 if (e.touches.length !== 1) {
                     cancelHold();
-                    if (state.isNavigating) enableNavFreePan();
+                    if (state.isNavigating) enableNavFreePan(true);
                     return;
                 }
                 const touch = e.touches[0];
@@ -2219,7 +2221,7 @@
                 const dy = touch.clientY - startPt.y;
                 if (Math.hypot(dx, dy) > 8) {
                     cancelHold();
-                    if (state.isNavigating) enableNavFreePan();
+                    if (state.isNavigating) enableNavFreePan(true);
                 }
             }, { passive: true });
 
@@ -2236,7 +2238,7 @@
 
             mapContainer.addEventListener('wheel', () => {
                 state._userGestureActive = true;
-                if (state.isNavigating) enableNavFreePan();
+                if (state.isNavigating) enableNavFreePan(true);
                 clearTimeout(mapContainer._wheelGestureTimer);
                 mapContainer._wheelGestureTimer = setTimeout(() => {
                     state._userGestureActive = false;
@@ -2260,7 +2262,7 @@
                 const dy = e.clientY - startPt.y;
                 if (Math.hypot(dx, dy) > 8) {
                     cancelHold();
-                    if (state.isNavigating && (e.buttons & 1) === 1) enableNavFreePan();
+                    if (state.isNavigating && (e.buttons & 1) === 1) enableNavFreePan(true);
                 }
             });
 
