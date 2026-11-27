@@ -1629,6 +1629,7 @@
             _userGestureActive: false,
             _lastPanLat: undefined,
             _lastPanLng: undefined,
+            _lastPanAt: 0,
             _initialCentered: false,
             isScanningPoi: false,
             map: null,
@@ -2213,10 +2214,12 @@
 
             mapContainer.addEventListener('touchend', () => {
                 cancelHold();
+                startPt = null;
                 setTimeout(() => { state._userGestureActive = false; }, 160);
             }, { passive: true });
             mapContainer.addEventListener('touchcancel', () => {
                 cancelHold();
+                startPt = null;
                 state._userGestureActive = false;
             }, { passive: true });
 
@@ -2325,6 +2328,7 @@
             });
             state._lastPanLat = state.userLat;
             state._lastPanLng = state.userLng;
+            state._lastPanAt = performance.now();
         }
 
         // =========================================================================
@@ -2589,8 +2593,10 @@
 
                 // A slightly longer interpolation window reduces visible GPS stepping
                 // without changing the underlying GPS sampling rate.
-                const posAlpha = smoothFactor(dtSec, state.isNavigating ? 13 : 10);
-                const rotAlpha = smoothFactor(dtSec, state.isNavigating ? 7 : 9);
+                // Ease GPS updates instead of snapping the marker to each new fix.
+                // Keep enough responsiveness for turns while reducing visible stepping.
+                const posAlpha = smoothFactor(dtSec, state.isNavigating ? 8.5 : 9);
+                const rotAlpha = smoothFactor(dtSec, state.isNavigating ? 5.5 : 8);
                 state.renderLat += (state.userLat - state.renderLat) * posAlpha;
                 state.renderLng += (state.userLng - state.renderLng) * posAlpha;
                 state.renderHeading = lerpAngle(state.renderHeading, state.userHeading, rotAlpha);
@@ -2622,12 +2628,16 @@
                             const panDist = state._lastPanLat === undefined
                                 ? 999
                                 : haversineMeters(state._lastPanLat, state._lastPanLng, state.renderLat, state.renderLng);
-                            if (panDist > 1.5) {
-                                runProgrammaticMapMove(() => {
-                                    state.map.setView([state.renderLat, state.renderLng], state.map.getZoom(), { animate: false });
-                                });
+                            const panElapsed = now - (state._lastPanAt || 0);
+                            // Keep the vehicle smoothly framed during navigation. Small,
+                            // frequent non-animated pans avoid the visible 1.5m map jumps.
+                            if (panDist > 0.35 && panElapsed >= 45) {
+                                // animate:false emits no dragstart; leave gesture tracking free
+                                // so a real finger swipe can immediately take over the map.
+                                state.map.panTo([state.renderLat, state.renderLng], { animate: false, noMoveStart: true });
                                 state._lastPanLat = state.renderLat;
                                 state._lastPanLng = state.renderLng;
+                                state._lastPanAt = now;
                             }
                         }
                     }
@@ -4186,6 +4196,9 @@
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
             state.simProgressMeters = 0;
+            state._lastPanLat = state.renderLat;
+            state._lastPanLng = state.renderLng;
+            state._lastPanAt = performance.now();
             state.headingReady = false;
             state.lastSpokenStepIdx = -1;
             state.voiceCueFlags = {};
@@ -4389,49 +4402,46 @@
                 return;
             }
 
-            // Two-stage guidance for close pairs:
-            // 1) announce both turns early, with distances and road names;
-            // 2) near each junction, give only a short maneuver confirmation.
-            // Single turns and complex maneuvers retain the normal distance cue.
+            // Guidance for close pairs:
+            // announce both turns once in advance. Do not repeat individual
+            // turn confirmations at either junction. Single turns and complex
+            // maneuvers retain the normal distance cue.
             if (!forceSpeak) {
                 const first = metrics.currentStep;
                 const second = metrics.upcomingStep;
                 const gap = second ? Math.max(0, second.polyStartMeters - first.polyStartMeters) : Infinity;
                 const combineTurns = isSimpleVoiceTurn(first) && isSimpleVoiceTurn(second) && gap <= 350;
 
-                if (combineTurns) {
+                // Never replace an announced pair with a later pair while either
+                // maneuver from the current pair is still being approached. This
+                // prevents GPS progress jitter / step-index changes from causing
+                // the same combined cue to be replayed for unrelated junctions.
+                if (combineTurns && !state.activeVoicePair) {
                     const firstIdx = metrics.nextStepIdx;
                     const secondIdx = metrics.upcomingTurnIdx;
                     const pairKey = `pair-${firstIdx}-${secondIdx}`;
-                    if (metrics.distToManeuver <= 1000 && !state.voiceCueFlags[pairKey]) {
+                    const firstStep = state.activeRoute.steps[firstIdx];
+                    const secondStep = state.activeRoute.steps[secondIdx];
+                    const firstDistance = firstStep ? firstStep.polyStartMeters - metrics.progressMeters : Infinity;
+                    const secondDistance = secondStep ? secondStep.polyStartMeters - metrics.progressMeters : Infinity;
+                    // Only announce a pair while both turns are still ahead.
+                    if (firstDistance > 0 && secondDistance > 0 && firstDistance <= 1000 && !state.voiceCueFlags[pairKey]) {
                         state.voiceCueFlags[pairKey] = true;
-                        state.activeVoicePair = { firstIdx, secondIdx };
+                        state.activeVoicePair = { firstIdx, secondIdx, pairKey };
                         speakText(formatEnglishVoiceInstruction(metrics));
                     }
                 }
 
-                // Keep the pair alive after the first maneuver becomes the current
-                // step, so the second close-range cue is not lost at the step change.
+                // Keep the pair active through both junctions, but remain silent
+                // at close range: the advance combined instruction is sufficient.
+                // Retire it only after the second junction has actually been passed.
                 const activePair = state.activeVoicePair;
                 if (activePair) {
-                    const routeSteps = state.activeRoute.steps;
-                    const firstStep = routeSteps[activePair.firstIdx];
-                    const secondStep = routeSteps[activePair.secondIdx];
-                    if (firstStep && secondStep) {
-                        const firstKey = `near-${activePair.firstIdx}`;
-                        const secondKey = `near-${activePair.secondIdx}`;
-                        const distToFirst = firstStep.polyStartMeters - metrics.progressMeters;
+                    const secondStep = state.activeRoute.steps[activePair.secondIdx];
+                    if (secondStep) {
                         const distToSecond = secondStep.polyStartMeters - metrics.progressMeters;
-
-                        if (distToFirst <= 120 && distToFirst >= -25 && !state.voiceCueFlags[firstKey]) {
-                            state.voiceCueFlags[firstKey] = true;
-                            speakText(formatEnglishVoiceShortTurn(firstStep));
-                        }
-                        if (distToSecond <= 120 && distToSecond >= -25 && !state.voiceCueFlags[secondKey]) {
-                            state.voiceCueFlags[secondKey] = true;
-                            speakText(formatEnglishVoiceShortTurn(secondStep));
-                        }
-                        if (distToSecond < -25 || (state.voiceCueFlags[firstKey] && state.voiceCueFlags[secondKey])) {
+                        if (distToSecond < -25) {
+                            state.voiceCueFlags[`completed-${activePair.firstIdx}-${activePair.secondIdx}`] = true;
                             state.activeVoicePair = null;
                         }
                     } else {
