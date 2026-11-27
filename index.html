@@ -290,33 +290,31 @@
             user-select: none;
         }
 
-        .leaflet-tile-pane {
-            will-change: transform;
-            backface-visibility: hidden;
-            transform: translate3d(0, 0, 0);
+        /* Keep Leaflet's tile, SVG-overlay and marker panes on Leaflet's own
+           transform pipeline. Forcing GPU transforms/backface layers on only
+           the tile pane can make tiles and route SVG appear to zoom from
+           different origins during a simultaneous pinch + pan gesture. */
+        .leaflet-tile-pane,
+        .leaflet-overlay-pane,
+        .leaflet-marker-pane,
+        .leaflet-shadow-pane,
+        .leaflet-tile-container {
+            will-change: auto;
+            backface-visibility: visible;
         }
 
+        /* Apply the night filter to individual raster tiles rather than the
+           whole transformed tile pane, so the tile pane does not become a
+           separately filtered compositing layer from the route SVG overlay. */
         html.dark .leaflet-tile-pane {
-            filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
-        }
-
-        /* Samsung Internet can fail to composite filters applied to Leaflet's
-           transformed tile pane. Apply the same night filter to each tile there. */
-        html.samsung-internet.dark .leaflet-tile-pane {
             filter: none !important;
         }
-        html.samsung-internet.dark .leaflet-tile-pane .leaflet-tile {
+        html.dark .leaflet-tile-pane .leaflet-tile {
             filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(90%);
         }
 
         .leaflet-tile {
-            backface-visibility: hidden;
             image-rendering: auto;
-        }
-
-        .leaflet-tile-container {
-            will-change: transform;
-            backface-visibility: hidden;
         }
 
         .leaflet-control-attribution {
@@ -2138,10 +2136,8 @@
                 // SVG keeps route geometry visually synchronized during pinch zoom;
                 // Canvas redraws can appear to lag on some mobile browsers.
                 preferCanvas: false,
-                // Keep Leaflet zoom animation enabled so its zoomanim event scales
-                // the SVG overlay together with map tiles during an active pinch.
-                // Disabling this leaves SVG route geometry at its old screen size
-                // until the gesture ends and Leaflet performs the final reset.
+                // Let Leaflet own the synchronized transforms for tile and SVG panes.
+                // CSS must not promote only one pane to an independent transform layer.
                 zoomAnimation: true,
                 markerZoomAnimation: true,
                 zoomAnimationThreshold: 4
