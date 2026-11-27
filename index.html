@@ -4389,7 +4389,19 @@
         }
 
         function normalizePrayerClock(value) {
-            if (value == null) return null;
+            if (value == null || value === '') return null;
+            // Some prayer APIs return Unix timestamps instead of HH:MM strings.
+            if (typeof value === 'number' || (typeof value === 'string' && /^\d{10,13}$/.test(value.trim()))) {
+                let stamp = Number(value);
+                if (!Number.isFinite(stamp)) return null;
+                if (stamp < 100000000000) stamp *= 1000; // seconds -> milliseconds
+                const parts = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+                }).formatToParts(new Date(stamp));
+                const hh = parts.find(p => p.type === 'hour')?.value;
+                const mm = parts.find(p => p.type === 'minute')?.value;
+                return hh && mm ? `${hh}:${mm}` : null;
+            }
             const raw = String(value).trim();
             const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
             if (!match) return null;
@@ -4403,9 +4415,22 @@
         }
 
         function extractPrayerTimes(payload) {
-            const row = Array.isArray(payload?.prayerTime) ? payload.prayerTime[0] :
-                (Array.isArray(payload?.data?.prayerTime) ? payload.data.prayerTime[0] :
-                (payload?.prayerTime && typeof payload.prayerTime === 'object' ? payload.prayerTime : payload?.data || payload));
+            const candidates = [
+                payload?.prayerTime, payload?.prayer_times,
+                payload?.data?.prayerTime, payload?.data?.prayer_times,
+                payload?.data, payload
+            ];
+            let rows = [];
+            for (const candidate of candidates) {
+                if (Array.isArray(candidate)) { rows = candidate; break; }
+                if (candidate && typeof candidate === 'object') { rows = [candidate]; break; }
+            }
+            if (!rows.length) return null;
+            const today = getLocalPrayerDateKey();
+            const row = rows.find(item => {
+                const date = String(item?.date || item?.tarikh || '').trim();
+                return date === today || date === today.split('-').reverse().join('-');
+            }) || rows[0];
             if (!row || typeof row !== 'object') return null;
             const raw = {
                 Subuh: row.fajr ?? row.subuh ?? row.Subuh,
@@ -4438,37 +4463,45 @@
         async function loadPrayerTimesForZone(zoneCode) {
             const todayKey = getLocalPrayerDateKey();
             const cacheKey = `musafir_prayer_${zoneCode}_${todayKey}`;
-            try {
-                // solat.my republishes JAKIM e-Solat data and exposes daily zone schedules.
-                const payload = await fetchJsonWithTimeout(`https://solat.my/api/daily/${encodeURIComponent(zoneCode)}`);
-                const extracted = extractPrayerTimes(payload);
-                if (!extracted) throw new Error('Format waktu solat tidak dikenali');
-                state.activeZone.times = extracted.times;
-                state.prayerDataDate = todayKey;
-                state.prayerDataSource = 'e-Solat JAKIM melalui solat.my';
-                try { localStorage.setItem(cacheKey, JSON.stringify({ times: extracted.times, savedAt: Date.now() })); } catch (_) {}
-                updateNextPrayerWidget();
-                if (state.prayerAlertInterval) startPrayerAlertMonitor();
-                return true;
-            } catch (error) {
-                console.warn('Daily prayer schedule fetch failed:', error);
+            const providers = [
+                { name: 'e-Solat JAKIM melalui solat.my', url: `https://solat.my/api/daily/${encodeURIComponent(zoneCode)}` },
+                { name: 'WaktuSolat API (data JAKIM)', url: `https://api.waktusolat.app/v2/solat/${encodeURIComponent(zoneCode)}` }
+            ];
+            let lastError = null;
+            for (const provider of providers) {
                 try {
-                    const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-                    if (cached?.times && Object.keys(cached.times).length === 6) {
-                        state.activeZone.times = cached.times;
-                        state.prayerDataDate = todayKey;
-                        state.prayerDataSource = 'Cache hari ini (data JAKIM)';
-                        updateNextPrayerWidget();
-                        return true;
-                    }
-                } catch (_) {}
-                state.activeZone.times = {};
-                state.prayerDataDate = null;
-                state.prayerDataSource = '';
-                updateNextPrayerWidget();
-                showToast(state.lang === 'ms' ? 'Waktu solat terkini gagal dimuat turun. Semak sambungan internet.' : 'Unable to load current prayer times. Check your internet connection.', 5000);
-                return false;
+                    const payload = await fetchJsonWithTimeout(provider.url, 12000);
+                    const extracted = extractPrayerTimes(payload);
+                    if (!extracted) throw new Error('Format waktu solat tidak dikenali');
+                    state.activeZone.times = extracted.times;
+                    state.prayerDataDate = todayKey;
+                    state.prayerDataSource = provider.name;
+                    try { localStorage.setItem(cacheKey, JSON.stringify({ times: extracted.times, savedAt: Date.now() })); } catch (_) {}
+                    updateNextPrayerWidget();
+                    if (state.prayerAlertInterval) startPrayerAlertMonitor();
+                    return true;
+                } catch (error) {
+                    lastError = error;
+                    console.warn(`Prayer schedule provider failed (${provider.name}):`, error);
+                }
             }
+            console.warn('All daily prayer schedule providers failed:', lastError);
+            try {
+                const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+                if (cached?.times && Object.keys(cached.times).length === 6) {
+                    state.activeZone.times = cached.times;
+                    state.prayerDataDate = todayKey;
+                    state.prayerDataSource = 'Cache hari ini (data JAKIM)';
+                    updateNextPrayerWidget();
+                    return true;
+                }
+            } catch (_) {}
+            state.activeZone.times = {};
+            state.prayerDataDate = null;
+            state.prayerDataSource = '';
+            updateNextPrayerWidget();
+            showToast(state.lang === 'ms' ? 'Waktu solat gagal dimuat turun daripada kedua-dua sumber. Semak sambungan internet.' : 'Unable to load prayer times from either source. Check your internet connection.', 5000);
+            return false;
         }
 
         async function detectNearestJakimZone(lat, lng) {
