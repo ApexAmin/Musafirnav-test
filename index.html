@@ -1618,6 +1618,7 @@
             gpsLastFixAt: 0,
             gpsErrorCode: null,
             userHeading: 0,
+            headingReady: false,
             renderLat: 4.2105,
             renderLng: 101.9758,
             renderHeading: 0,
@@ -2482,12 +2483,25 @@
                             detectNearestJakimZone(latitude, longitude);
                             startPrayerAlertMonitor();
                             fetchWeatherForLocation(latitude, longitude);
-                        } else if (moved >= 3 && (heading === null || Number.isNaN(heading))) {
+                        } else if (moved >= 4 && (heading === null || Number.isNaN(heading))) {
+                            // Derive course from actual movement only after enough displacement
+                            // to avoid noisy bearings while stationary or moving very slowly.
                             state.userHeading = calculateBearing(state.renderLat, state.renderLng, latitude, longitude);
+                            state.headingReady = true;
                         }
 
-                        if (typeof heading === 'number' && !Number.isNaN(heading)) state.userHeading = heading;
-                        state.speedKmh = typeof speed === 'number' && !Number.isNaN(speed) ? speed * 3.6 : 0;
+                        const speedMps = (typeof speed === 'number' && Number.isFinite(speed)) ? speed : 0;
+                        if (typeof heading === 'number' && Number.isFinite(heading) && speedMps >= 2.2) {
+                            const candidate = (heading + 360) % 360;
+                            const headingDelta = Math.abs(((candidate - state.userHeading + 540) % 360) - 180);
+                            // Ignore small compass fluctuations on straight travel; larger changes
+                            // remain available for genuine turns and road changes.
+                            if (!state.headingReady || headingDelta >= 9) {
+                                state.userHeading = candidate;
+                                state.headingReady = true;
+                            }
+                        }
+                        state.speedKmh = speedMps * 3.6;
                         updateSpeedDisplay();
                         if (state.isNavigating) {
                             checkAndHandleOffRoute();
@@ -2573,8 +2587,10 @@
                 const dtSec = Math.max(0.001, Math.min(0.1, dtMs / 1000));
                 state.lastFrameTime = now;
 
-                const posAlpha = smoothFactor(dtSec, state.isNavigating ? 18 : 12);
-                const rotAlpha = smoothFactor(dtSec, state.isNavigating ? 10 : 14);
+                // A slightly longer interpolation window reduces visible GPS stepping
+                // without changing the underlying GPS sampling rate.
+                const posAlpha = smoothFactor(dtSec, state.isNavigating ? 13 : 10);
+                const rotAlpha = smoothFactor(dtSec, state.isNavigating ? 7 : 9);
                 state.renderLat += (state.userLat - state.renderLat) * posAlpha;
                 state.renderLng += (state.userLng - state.renderLng) * posAlpha;
                 state.renderHeading = lerpAngle(state.renderHeading, state.userHeading, rotAlpha);
@@ -2606,7 +2622,7 @@
                             const panDist = state._lastPanLat === undefined
                                 ? 999
                                 : haversineMeters(state._lastPanLat, state._lastPanLng, state.renderLat, state.renderLng);
-                            if (panDist > 0.8) {
+                            if (panDist > 1.5) {
                                 runProgrammaticMapMove(() => {
                                     state.map.setView([state.renderLat, state.renderLng], state.map.getZoom(), { animate: false });
                                 });
@@ -3627,20 +3643,36 @@
 
             let routes = [];
             let fetchSucceeded = false;
+            let routeFetchError = null;
+            const routeController = new AbortController();
+            const routeTimeout = setTimeout(() => routeController.abort(), 12000);
             try {
                 const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=true`;
-                const res = await fetch(url);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.routes && data.routes.length) {
-                        routes = data.routes;
-                        fetchSucceeded = true;
-                    }
+                const res = await fetch(url, { signal: routeController.signal });
+                if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+                const data = await res.json();
+                const validRoutes = (Array.isArray(data.routes) ? data.routes : []).filter(route =>
+                    Array.isArray(route.geometry?.coordinates) && route.geometry.coordinates.length >= 2 &&
+                    Number.isFinite(route.distance) && route.distance > 0
+                );
+                if (data.code === 'Ok' && validRoutes.length) {
+                    routes = validRoutes;
+                    fetchSucceeded = true;
+                } else {
+                    routeFetchError = new Error(data.message || 'No valid route geometry');
                 }
-            } catch (e) {}
+            } catch (e) {
+                routeFetchError = e;
+                console.warn('Route service request failed:', e);
+            } finally {
+                clearTimeout(routeTimeout);
+            }
 
             if (!routes.length) {
                 if (isActiveReroute) {
+                    // Keep the current route intact when live rerouting fails; never draw
+                    // a synthetic straight line back to the destination during navigation.
+                    if (routeFetchError) console.warn('Active reroute kept previous route:', routeFetchError);
                     return false;
                 }
                 const dist = haversineMeters(state.userLat, state.userLng, state.selectedDest.lat, state.selectedDest.lng);
@@ -3662,6 +3694,7 @@
             state.activeRoute = state.routeOptions[0];
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
+            if (isActiveReroute) state.offRouteStrikes = 0;
 
             drawRoutePolylines();
             if (!state.isNavigating) {
@@ -4063,8 +4096,9 @@
             if (now - state.lastRerouteAt < 8000) return;
 
             const distOff = distanceToActiveRouteMeters(state.userLat, state.userLng);
-            const accuracyAllowance = Number.isFinite(state.gpsAccuracy) ? Math.max(0, state.gpsAccuracy * 0.5) : 0;
-            if (distOff > Math.max(60, 60 + accuracyAllowance)) {
+            const accuracyAllowance = Number.isFinite(state.gpsAccuracy) ? Math.min(35, Math.max(0, state.gpsAccuracy * 0.5)) : 0;
+            const offRouteThreshold = 55 + accuracyAllowance;
+            if (distOff > offRouteThreshold) {
                 state.offRouteStrikes += 1;
                 if (state.offRouteStrikes >= 3) {
                     state.offRouteStrikes = 0;
@@ -4104,6 +4138,7 @@
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
             state.simProgressMeters = 0;
+            state.headingReady = false;
             state.lastSpokenStepIdx = -1;
             state.offRouteStrikes = 0;
             state.evNotified = false;
