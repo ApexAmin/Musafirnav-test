@@ -3798,6 +3798,35 @@
             return `${(meters / 1000).toFixed(1)} kilometers`;
         }
 
+        // Only combine consecutive, ordinary left/right turns. Complex
+        // maneuvers (roundabouts, exits, U-turns, forks, merges) stay separate.
+        function isSimpleVoiceTurn(step) {
+            if (!step || step.type !== 'turn') return false;
+            return ['left', 'right', 'slight left', 'slight right', 'sharp left', 'sharp right']
+                .includes(step.modifier || '');
+        }
+
+        function formatEnglishVoiceInstruction(metrics) {
+            const first = metrics.currentStep;
+            const firstText = formatEnglishVoiceStep(first);
+            const second = metrics.upcomingStep;
+            if (!isSimpleVoiceTurn(first) || !isSimpleVoiceTurn(second)) {
+                return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}`;
+            }
+
+            const gap = Math.max(0, second.polyStartMeters - first.polyStartMeters);
+            // Keep the combined cue concise and only for genuinely close turns.
+            if (gap > 350) {
+                return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}`;
+            }
+
+            const secondText = formatEnglishVoiceStep(second);
+            if (gap <= 120) {
+                return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}, then ${secondText}`;
+            }
+            return `In ${formatEnglishVoiceDistance(metrics.distToManeuver)}, ${firstText}, then in ${formatEnglishVoiceDistance(gap)}, ${secondText}`;
+        }
+
         function getManeuverIcon(type, mod) {
             if (type === 'arrive') return 'fa-flag-checkered';
             if (type === 'roundabout' || type === 'rotary') return 'fa-arrows-spin';
@@ -4331,10 +4360,14 @@
             // Announce turns from farther away so normal GPS update intervals or
             // brief position jumps do not skip the only spoken turn cue.
             if (!forceSpeak && metrics.nextStepIdx !== state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
-                state.lastSpokenStepIdx = metrics.nextStepIdx;
-                const voiceDist = formatEnglishVoiceDistance(metrics.distToManeuver);
-                const voiceStep = formatEnglishVoiceStep(metrics.currentStep);
-                speakText(`In ${voiceDist}, ${voiceStep}`);
+                const first = metrics.currentStep;
+                const second = metrics.upcomingStep;
+                const gap = second ? Math.max(0, second.polyStartMeters - first.polyStartMeters) : Infinity;
+                const combineTurns = isSimpleVoiceTurn(first) && isSimpleVoiceTurn(second) && gap <= 350;
+                // Mark both steps as announced so the second turn is not repeated
+                // immediately after it was included in the combined instruction.
+                state.lastSpokenStepIdx = combineTurns ? metrics.nextStepIdx + 1 : metrics.nextStepIdx;
+                speakText(formatEnglishVoiceInstruction(metrics));
             }
         }
 
