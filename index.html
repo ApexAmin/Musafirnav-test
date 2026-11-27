@@ -2814,6 +2814,8 @@
         // Shared Overpass client: use simple form POST (avoids unnecessary CORS preflight)
         // and fail over to public instances when one endpoint is busy or unreachable.
         const OVERPASS_ENDPOINTS = [
+            // Asia mirror: global OSM coverage, open CORS, no API key required.
+            'https://ovp.dresel.systems/api-as/interpreter',
             'https://overpass-api.de/api/interpreter',
             'https://overpass.kumi.systems/api/interpreter',
             'https://overpass.private.coffee/api/interpreter'
@@ -2862,7 +2864,13 @@
                     let data;
                     try { data = JSON.parse(raw); }
                     catch (_) { throw new Error('Pelayan memulangkan data bukan JSON'); }
-                    if (!data || !Array.isArray(data.elements)) throw new Error('Format respons Overpass tidak sah');
+                    if (!data || !Array.isArray(data.elements)) {
+                        const remark = data && typeof data.remark === 'string' ? data.remark : '';
+                        throw new Error(remark ? `Overpass: ${remark.slice(0, 180)}` : 'Format respons Overpass tidak sah');
+                    }
+                    if (typeof data.remark === 'string' && data.remark.trim()) {
+                        throw new Error(`Overpass: ${data.remark.slice(0, 180)}`);
+                    }
                     return data;
                 } catch (error) {
                     const reason = error && error.name === 'AbortError'
