@@ -2138,8 +2138,10 @@
                 // SVG keeps route geometry visually synchronized during pinch zoom;
                 // Canvas redraws can appear to lag on some mobile browsers.
                 preferCanvas: false,
-                zoomAnimation: true,
-                markerZoomAnimation: true
+                // Disable animated zoom transitions on mobile WebViews/browsers:
+                // they can leave the SVG route visually offset while tiles settle.
+                zoomAnimation: false,
+                markerZoomAnimation: false
             }).setView([state.userLat, state.userLng], 15);
 
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -2204,9 +2206,15 @@
 
             mapContainer.addEventListener('touchstart', (e) => {
                 state._userGestureActive = true;
+                // Switch to north-up synchronously at the beginning of the gesture,
+                // before Leaflet calculates drag/pinch deltas in screen coordinates.
+                if (state.isNavigating) {
+                    enableNavFreePan(true);
+                    const rotator = document.getElementById('map-rotator');
+                    if (rotator) rotator.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                }
                 if (e.touches.length !== 1) {
                     cancelHold();
-                    if (state.isNavigating) enableNavFreePan(true);
                     return;
                 }
                 const touch = e.touches[0];
@@ -2252,6 +2260,11 @@
             mapContainer.addEventListener('mousedown', (e) => {
                 if (e.button !== 0) return;
                 state._userGestureActive = true;
+                if (state.isNavigating) {
+                    enableNavFreePan(true);
+                    const rotator = document.getElementById('map-rotator');
+                    if (rotator) rotator.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                }
                 startPt = { x: e.clientX, y: e.clientY };
                 cancelHold();
                 holdTimer = setTimeout(() => {
