@@ -255,12 +255,12 @@
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-viewport {
-            /* v28: keep a stationary, screen-sized clipping frame. Only the
-               oversized map surface inside this frame is allowed to rotate. */
+            /* v30: fixed clipping frame follows the Android visible viewport. */
             position: fixed;
             inset: 0;
             width: 100vw;
-            height: 100vh;
+            height: 100vh; /* fallback for older browsers */
+            height: 100dvh;
             overflow: hidden;
             z-index: 0;
             isolation: isolate;
@@ -272,16 +272,13 @@
         }
 
         #map-rotator {
-            /* Leaflet's own viewport remains overscanned; the outer frame
-               clips it to the physical screen without rotating the frame. */
+            /* v30: exact diagonal-sized square, centred on the fixed frame.
+               JS refreshes --map-rotation-size from the live viewport. */
             position: absolute;
             left: 50%;
             top: 50%;
-            /* A square whose side is the sum of viewport width and height
-               is larger than the screen diagonal, so it covers every corner
-               at any rotation without creating an enormous GPU surface. */
-            width: calc(100vw + 100vh);
-            height: calc(100vw + 100vh);
+            width: var(--map-rotation-size, 100vmax);
+            height: var(--map-rotation-size, 100vmax);
             inset: auto;
             transform: translate3d(-50%, -50%, 0) rotate(0deg);
             z-index: 0;
@@ -2058,10 +2055,31 @@
         }
 
         function syncDeviceViewportLayout(invalidateMap = true) {
-            if (invalidateMap && state.map) state.map.invalidateSize({ animate: false });
+            const viewport = document.getElementById('map-viewport');
+            const rotator = document.getElementById('map-rotator');
+            if (viewport && rotator) {
+                // Prefer the live visual viewport on Android; fall back to the
+                // layout viewport. Keep the square's centre at the frame centre.
+                const vv = window.visualViewport;
+                const width = Math.max(1, Math.round(vv?.width || window.innerWidth || document.documentElement.clientWidth));
+                const height = Math.max(1, Math.round(vv?.height || window.innerHeight || document.documentElement.clientHeight));
+                const diagonal = Math.ceil(Math.hypot(width, height));
+                viewport.style.width = width + 'px';
+                viewport.style.height = height + 'px';
+                rotator.style.setProperty('--map-rotation-size', diagonal + 'px');
+            }
+            if (invalidateMap && state.map) {
+                requestAnimationFrame(() => state.map && state.map.invalidateSize({ animate: false, pan: false }));
+            }
         }
 
+        syncDeviceViewportLayout(false);
         window.addEventListener('resize', () => syncDeviceViewportLayout(true));
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => syncDeviceViewportLayout(true));
+            window.visualViewport.addEventListener('scroll', () => syncDeviceViewportLayout(true));
+        }
+        document.addEventListener('DOMContentLoaded', () => syncDeviceViewportLayout(false), { once: true });
 
         function applyThemeMode(mode) {
             const ua = navigator.userAgent || '';
