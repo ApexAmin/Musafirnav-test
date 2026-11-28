@@ -1646,6 +1646,7 @@
             smoothProgressMeters: 0,
             navFreePan: false,
             lockedPanHeading: 0,
+            navFrozenMapRotationDeg: null,
             _programmaticMoveDepth: 0,
             _userGestureActive: false,
             _lastPanLat: undefined,
@@ -2126,6 +2127,10 @@
             if (!state.isNavigating || (!fromUserGesture && state._programmaticMoveDepth > 0)) return;
             if (!state.navFreePan) {
                 state.lockedPanHeading = state.renderHeading;
+                // Freeze the map's current screen angle as soon as the user takes
+                // control. GPS heading updates must not rotate the map underneath
+                // an active manual pan; Recenter restores live Auto Rotate.
+                state.navFrozenMapRotationDeg = -state.renderHeading + (state.manualMapRotationDeg || 0);
                 state.navFreePan = true;
                 updateNavFreePanUi();
             }
@@ -2239,7 +2244,10 @@
                         state._navTouchPan = null;
                         state._rotateGesture = {
                             startAngle: touchPairAngle(e.touches),
-                            startOffset: state.manualMapRotationDeg
+                            startOffset: state.manualMapRotationDeg,
+                            startFrozenRotation: Number.isFinite(state.navFrozenMapRotationDeg)
+                                ? state.navFrozenMapRotationDeg
+                                : (-state.renderHeading + state.manualMapRotationDeg)
                         };
                     }
                     return;
@@ -2266,6 +2274,11 @@
                     const delta = touchPairAngle(e.touches) - state._rotateGesture.startAngle;
                     const wrapped = ((delta + 540) % 360) - 180;
                     state.manualMapRotationDeg = state._rotateGesture.startOffset + wrapped;
+                    // Manual two-finger rotation changes the frozen orientation,
+                    // without allowing live GPS heading to take over mid-gesture.
+                    if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
+                        state.navFrozenMapRotationDeg = state._rotateGesture.startFrozenRotation + wrapped;
+                    }
                     cancelHold();
                     return;
                 }
@@ -2275,7 +2288,10 @@
                     const dx = touch.clientX - state._navTouchPan.x;
                     const dy = touch.clientY - state._navTouchPan.y;
                     state._navTouchPan = { x: touch.clientX, y: touch.clientY };
-                    const mapRotation = (-state.renderHeading + state.manualMapRotationDeg) * Math.PI / 180;
+                    const currentMapRotation = state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)
+                        ? state.navFrozenMapRotationDeg
+                        : (-state.renderHeading + state.manualMapRotationDeg);
+                    const mapRotation = currentMapRotation * Math.PI / 180;
                     // Convert the screen-space finger vector into the map's local,
                     // counter-rotated coordinate space so the map follows the finger.
                     const localX = Math.cos(mapRotation) * dx + Math.sin(mapRotation) * dy;
@@ -2403,6 +2419,7 @@
             }
             state.navFreePan = false;
             state.manualMapRotationDeg = 0;
+            state.navFrozenMapRotationDeg = null;
             state._rotateGesture = null;
             updateNavFreePanUi();
             if (!state.map) return;
@@ -2692,17 +2709,23 @@
 
                 const arrowEl = document.getElementById('userGpsArrowEl');
                 if (state.isNavigating) {
-                    // Auto Rotate remains active even while the user pans the map.
-                    // Manual two-finger twist is applied as an offset to the live heading;
-                    // swipe never forces North Up. Recenter clears the offset.
-                    const mapRotDeg = (-state.renderHeading + state.manualMapRotationDeg).toFixed(2);
+                    // Auto Rotate follows GPS heading only while the map is in
+                    // follow mode. During manual pan, hold the current map angle;
+                    // two-finger twist may adjust that held angle. Recenter resumes
+                    // live Auto Rotate.
+                    const liveMapRotation = -state.renderHeading + state.manualMapRotationDeg;
+                    const mapRotDeg = (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)
+                        ? state.navFrozenMapRotationDeg
+                        : liveMapRotation).toFixed(2);
                     const mapRotTransform = `rotate(${mapRotDeg}deg)`;
                     if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
                         rotatorEl.style.transform = mapRotTransform;
                     }
-                    // The marker sits inside the rotated map. Counter-rotate its
-                    // arrow so it still points in the true direction of travel on screen.
-                    if (arrowEl) arrowEl.style.transform = `rotate(${(-mapRotDeg).toFixed(2)}deg)`;
+                    // Marker arrow keeps its geographic bearing in the map's
+                    // unrotated coordinate space. The parent map rotation then
+                    // produces the correct on-screen direction (up in Auto Rotate,
+                    // and relative to the held map angle during manual pan).
+                    if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                     if (!state.navFreePan) {
                         if (state.map) {
                             const panDist = state._lastPanLat === undefined
@@ -4313,6 +4336,7 @@
             state.isNavigating = true;
             state.navFreePan = false;
             state.manualMapRotationDeg = 0;
+            state.navFrozenMapRotationDeg = null;
             state._rotateGesture = null;
             if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
             // Navigation uses our rotation-aware one-finger pan handler instead of
@@ -4383,6 +4407,7 @@
             state.navFreePan = false;
             state._rotateGesture = null;
             state.manualMapRotationDeg = 0;
+            state.navFrozenMapRotationDeg = null;
             if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
             if (state.map && state.map.dragging) state.map.dragging.enable();
             state.offRouteStrikes = 0;
