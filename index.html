@@ -2308,11 +2308,16 @@
                             startAngle: touchPairAngle(e.touches),
                             startDistance: Math.hypot(dx, dy),
                             startZoom: state.map ? state.map.getZoom() : 17,
+                            targetZoom: state.map ? state.map.getZoom() : 17,
                             startOffset: state.manualMapRotationDeg,
                             startFrozenRotation: Number.isFinite(state.navFrozenMapRotationDeg)
                                 ? state.navFrozenMapRotationDeg
                                 : (-state.renderHeading + state.manualMapRotationDeg),
                             startMidpoint: {
+                                x: ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left,
+                                y: ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top
+                            },
+                            latestMidpoint: {
                                 x: ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left,
                                 y: ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top
                             }
@@ -2348,24 +2353,31 @@
                     const scaleChange = Math.abs(distance / Math.max(1, g.startDistance) - 1);
                     const rotationChange = Math.abs(wrapped);
 
-                    // Decide the two-finger gesture from its dominant movement:
-                    // spreading/pinching zooms; twisting rotates the map.
+                    // Select the gesture earlier: the previous 7% zoom threshold
+                    // was too strict for short finger travel on phone screens and
+                    // could let a small twist claim the gesture before pinch began.
+                    // Once selected, keep the gesture mode until the fingers lift.
                     if (!g.mode) {
-                        if (scaleChange >= 0.07 && scaleChange > rotationChange / 90) g.mode = 'zoom';
-                        else if (rotationChange >= 7) g.mode = 'rotate';
+                        if (scaleChange >= 0.025 && scaleChange >= rotationChange / 180) {
+                            g.mode = 'zoom';
+                        } else if (rotationChange >= 6 && scaleChange < 0.025) {
+                            g.mode = 'rotate';
+                        }
                     }
 
                     if (g.mode === 'zoom' && state.map) {
                         const rect = mapContainer.getBoundingClientRect();
-                        const midpoint = L.point(
+                        g.latestMidpoint = L.point(
                             ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left,
                             ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top
                         );
                         const minZoom = state.map.getMinZoom();
                         const maxZoom = state.map.getMaxZoom();
-                        const targetZoom = Math.max(minZoom, Math.min(maxZoom,
+                        g.targetZoom = Math.max(minZoom, Math.min(maxZoom,
                             g.startZoom + Math.log2(distance / Math.max(1, g.startDistance))));
-                        state.map.setZoomAround(midpoint, targetZoom, { animate: false });
+                        // Defer the actual Leaflet zoom until the fingers lift.
+                        // Repeated setZoomAround calls during touchmove can leave
+                        // the tile pane temporarily blank on mobile WebViews.
                     } else if (g.mode === 'rotate') {
                         state.manualMapRotationDeg = g.startOffset + wrapped;
                         if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
@@ -2406,7 +2418,20 @@
                 cancelHold();
                 startPt = null;
                 state._navTouchPan = null;
+                const completedGesture = state._rotateGesture;
                 state._rotateGesture = null;
+                if (completedGesture && completedGesture.mode === 'zoom' && state.map) {
+                    const zoomPoint = completedGesture.latestMidpoint || completedGesture.startMidpoint;
+                    const targetZoom = completedGesture.targetZoom;
+                    if (Number.isFinite(targetZoom) && zoomPoint) {
+                        // Apply one settled zoom after the gesture, then refresh
+                        // Leaflet's viewport so all map tiles are laid out again.
+                        state.map.setZoomAround(L.point(zoomPoint.x, zoomPoint.y), targetZoom, { animate: false });
+                        requestAnimationFrame(() => {
+                            if (state.map) state.map.invalidateSize({ animate: false, pan: false });
+                        });
+                    }
+                }
                 setTimeout(() => { state._userGestureActive = false; }, 160);
             };
             mapContainer.addEventListener('touchend', finishTouchGesture, { passive: true, capture: true });
