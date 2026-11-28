@@ -2673,12 +2673,15 @@
                         // while the map itself remains north-up during free-pan.
                         if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                     } else {
-                        const mapRotDeg = (-state.renderHeading).toFixed(2);
-                        const mapRotTransform = `translate3d(-50%, -50%, 0) rotate(${mapRotDeg}deg)`;
-                        if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
-                            rotatorEl.style.transform = mapRotTransform;
+                        // DIAGNOSTIC ONLY: keep the map container north-up to isolate
+                        // whether rotating the oversized CSS parent causes Leaflet's
+                        // pinch-zoom coordinates to drift relative to its SVG route.
+                        // The GPS arrow carries the travel heading during this test.
+                        const northUpTransform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                        if (rotatorEl && rotatorEl.style.transform !== northUpTransform) {
+                            rotatorEl.style.transform = northUpTransform;
                         }
-                        if (arrowEl) arrowEl.style.transform = 'rotate(0deg)';
+                        if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                         if (state.map) {
                             const panDist = state._lastPanLat === undefined
                                 ? 999
