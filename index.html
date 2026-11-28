@@ -255,20 +255,18 @@
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-rotator {
-            /* DIAGNOSTIC v22: no oversized rotation canvas and no transformed
-               ancestor. With map rotation disabled in this diagnostic build,
-               Leaflet receives a viewport-sized, untransformed container. */
             position: fixed;
-            inset: 0;
-            width: auto;
-            height: auto;
-            transform: none;
+            top: 50%;
+            left: 50%;
+            width: 250vmax;
+            height: 250vmax;
+            transform: translate3d(-50%, -50%, 0) rotate(0deg);
             z-index: 0;
             background: #e2e8f0;
             overflow: hidden;
             transform-origin: 50% 50%;
-            will-change: auto;
-            backface-visibility: visible;
+            will-change: transform;
+            backface-visibility: hidden;
             transition: background-color 0.35s ease;
         }
 
@@ -281,21 +279,24 @@
         }
 
         #map {
-            /* DIAGNOSTIC v22: Leaflet map fills its parent directly. No
-               translate transform, oversized canvas, or alternate viewport. */
+            /* Keep Leaflet's coordinate viewport equal to the visible screen.
+               The oversized parent exists only as a rotation canvas; it must
+               not become Leaflet's map-size/gesture coordinate system. */
             position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            transform: none;
-            overflow: hidden;
+            top: 50%;
+            left: 50%;
+            width: 100vw;
+            height: 100vh;
+            transform: translate3d(-50%, -50%, 0);
+            overflow: visible !important;
             background: transparent;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
             user-select: none;
         }
 
-        /* Keep Leaflet pane clipping under Leaflet's own viewport control. */
+        /* Allow buffered tiles outside the screen-sized Leaflet viewport to
+           remain visible while the oversized rotation canvas turns. */
         #map .leaflet-pane,
         #map .leaflet-map-pane,
         #map .leaflet-tile-pane,
@@ -2146,18 +2147,15 @@
             state.map = L.map('map', {
                 zoomControl: false,
                 attributionControl: true,
+                // Pinch zoom stays available before navigation; disabled dynamically at nav start.
                 tap: false,
-                // DIAGNOSTIC v22: retain Canvas renderer while testing a plain viewport-sized map container.
-                // This isolates whether the route Polyline's SVG overlay is being
-                // composited or transformed differently from the raster map tiles.
-                preferCanvas: true,
+                // SVG keeps route geometry visually synchronized during pinch zoom;
+                // Canvas redraws can appear to lag on some mobile browsers.
+                preferCanvas: false,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
-                // DIAGNOSTIC v20: keep Leaflet animated zoom disabled for this layout test.
-                // This forces a direct redraw at the target zoom and helps isolate
-                // SVG route-overlay alignment from Leaflet's animated pane transforms.
-                zoomAnimation: false,
-                markerZoomAnimation: false,
+                zoomAnimation: true,
+                markerZoomAnimation: true,
                 zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
 
@@ -2226,17 +2224,25 @@
                 if (latlng) dropCustomDestinationPin(latlng.lat, latlng.lng);
             };
 
+            const touchPairAngle = (touches) => Math.atan2(
+                touches[1].clientY - touches[0].clientY,
+                touches[1].clientX - touches[0].clientX
+            ) * 180 / Math.PI;
+
             mapContainer.addEventListener('touchstart', (e) => {
                 state._userGestureActive = true;
-                // Switch to north-up synchronously at the beginning of the gesture,
-                // before Leaflet calculates drag/pinch deltas in screen coordinates.
-                if (state.isNavigating) {
-                    enableNavFreePan(true);
-                    const rotator = document.getElementById('map-rotator');
-                    if (rotator) rotator.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
-                }
-                if (e.touches.length !== 1) {
+                if (e.touches.length >= 2) {
                     cancelHold();
+                    startPt = null;
+                    // During navigation, two fingers are reserved for rotation;
+                    // pinch zoom is disabled so Leaflet cannot scale the route/map.
+                    if (state.isNavigating) {
+                        enableNavFreePan(true);
+                        state._rotateGesture = {
+                            startAngle: touchPairAngle(e.touches),
+                            startOffset: state.manualMapRotationDeg
+                        };
+                    }
                     return;
                 }
                 const touch = e.touches[0];
@@ -2246,12 +2252,17 @@
                     triggerHoldAtClientXY(touch.clientX, touch.clientY);
                     holdTimer = null;
                 }, 550);
-            // Capture phase is essential here: Leaflet registers its own touch
-            // handlers during map creation. Running this listener in capture phase
-            // ensures North Up is applied BEFORE Leaflet snapshots gesture points.
             }, { passive: true, capture: true });
 
             mapContainer.addEventListener('touchmove', (e) => {
+                if (state.isNavigating && state._rotateGesture && e.touches.length >= 2) {
+                    const delta = touchPairAngle(e.touches) - state._rotateGesture.startAngle;
+                    // Keep the chosen angle continuous across the -180/180 boundary.
+                    const wrapped = ((delta + 540) % 360) - 180;
+                    state.manualMapRotationDeg = state._rotateGesture.startOffset + wrapped;
+                    cancelHold();
+                    return;
+                }
                 if (!startPt || e.touches.length !== 1) return;
                 const touch = e.touches[0];
                 const dx = touch.clientX - startPt.x;
@@ -2260,18 +2271,16 @@
                     cancelHold();
                     if (state.isNavigating) enableNavFreePan(true);
                 }
-            }, { passive: true });
+            }, { passive: true, capture: true });
 
-            mapContainer.addEventListener('touchend', () => {
+            const finishTouchGesture = () => {
                 cancelHold();
                 startPt = null;
+                state._rotateGesture = null;
                 setTimeout(() => { state._userGestureActive = false; }, 160);
-            }, { passive: true });
-            mapContainer.addEventListener('touchcancel', () => {
-                cancelHold();
-                startPt = null;
-                state._userGestureActive = false;
-            }, { passive: true });
+            };
+            mapContainer.addEventListener('touchend', finishTouchGesture, { passive: true, capture: true });
+            mapContainer.addEventListener('touchcancel', finishTouchGesture, { passive: true, capture: true });
 
             mapContainer.addEventListener('wheel', () => {
                 state._userGestureActive = true;
@@ -2287,8 +2296,6 @@
                 state._userGestureActive = true;
                 if (state.isNavigating) {
                     enableNavFreePan(true);
-                    const rotator = document.getElementById('map-rotator');
-                    if (rotator) rotator.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
                 }
                 startPt = { x: e.clientX, y: e.clientY };
                 cancelHold();
@@ -2296,9 +2303,7 @@
                     triggerHoldAtClientXY(e.clientX, e.clientY);
                     holdTimer = null;
                 }, 550);
-            // Match the touch path: normalize rotation before Leaflet handles
-            // the mouse gesture, not after its own mousedown listener has run.
-            }, true);
+            });
 
             mapContainer.addEventListener('mousemove', (e) => {
                 if (!startPt) return;
@@ -2376,6 +2381,8 @@
                 return;
             }
             state.navFreePan = false;
+            state.manualMapRotationDeg = 0;
+            state._rotateGesture = null;
             updateNavFreePanUi();
             if (!state.map) return;
             state.renderLat = state.userLat;
@@ -2664,27 +2671,16 @@
 
                 const arrowEl = document.getElementById('userGpsArrowEl');
                 if (state.isNavigating) {
-                    if (state.navFreePan) {
-                        // Manual map inspection uses north-up orientation. This avoids
-                        // inverted/diagonal drag perception caused by dragging Leaflet
-                        // inside a CSS-rotated parent container.
-                        const northUpTransform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
-                        if (rotatorEl && rotatorEl.style.transform !== northUpTransform) {
-                            rotatorEl.style.transform = northUpTransform;
-                        }
-                        // Keep the live GPS marker oriented to the actual travel heading
-                        // while the map itself remains north-up during free-pan.
-                        if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
-                    } else {
-                        // DIAGNOSTIC ONLY: keep the map container north-up to isolate
-                        // whether rotating the oversized CSS parent causes Leaflet's
-                        // pinch-zoom coordinates to drift relative to its SVG route.
-                        // The GPS arrow carries the travel heading during this test.
-                        const northUpTransform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
-                        if (rotatorEl && rotatorEl.style.transform !== northUpTransform) {
-                            rotatorEl.style.transform = northUpTransform;
-                        }
-                        if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
+                    // Auto Rotate remains active even while the user pans the map.
+                    // Manual two-finger twist is applied as an offset to the live heading;
+                    // swipe never forces North Up. Recenter clears the offset.
+                    const mapRotDeg = (-state.renderHeading + state.manualMapRotationDeg).toFixed(2);
+                    const mapRotTransform = `translate3d(-50%, -50%, 0) rotate(${mapRotDeg}deg)`;
+                    if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
+                        rotatorEl.style.transform = mapRotTransform;
+                    }
+                    if (arrowEl) arrowEl.style.transform = 'rotate(0deg)';
+                    if (!state.navFreePan) {
                         if (state.map) {
                             const panDist = state._lastPanLat === undefined
                                 ? 999
@@ -4293,6 +4289,9 @@
             closeQuickSearchMenu();
             state.isNavigating = true;
             state.navFreePan = false;
+            state.manualMapRotationDeg = 0;
+            state._rotateGesture = null;
+            if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
             state.lockedPanHeading = state.renderHeading;
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
@@ -4356,6 +4355,9 @@
             stopSimulationDemo();
             state.isNavigating = false;
             state.navFreePan = false;
+            state._rotateGesture = null;
+            state.manualMapRotationDeg = 0;
+            if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
             state.offRouteStrikes = 0;
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
