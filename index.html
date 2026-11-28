@@ -2216,8 +2216,12 @@
                 preferCanvas: false,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
-                zoomAnimation: true,
-                markerZoomAnimation: true,
+                // Custom navigation pinch applies one settled zoom at gesture end.
+                // Disable the intermediate animated pane transform, which can
+                // leave raster tiles visually blank in mobile WebViews.
+                zoomAnimation: false,
+                markerZoomAnimation: false,
+                fadeAnimation: false,
                 zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
 
@@ -2226,11 +2230,18 @@
                 subdomains: 'abc',
                 // Load a generous tile margin so the screen-sized Leaflet
                 // viewport still has map coverage when its parent rotates.
-                keepBuffer: 4,
-                updateWhenZooming: true,
-                updateWhenIdle: false,
+                keepBuffer: 6,
+                // Retain the current tile set during zoom and fetch the final
+                // visible tiles once the gesture has settled.
+                updateWhenZooming: false,
+                updateWhenIdle: true,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
+
+            // Leaflet keeps SVG stroke widths in CSS pixels by default. Scale
+            // route strokes with the map zoom so the route corridor remains
+            // visually proportional to the map instead of looking detached.
+            state.map.on('zoomend', updateRoutePolylineWeights);
 
             setTimeout(() => {
                 if (state.map) state.map.invalidateSize({ animate: false });
@@ -2428,7 +2439,10 @@
                         // Leaflet's viewport so all map tiles are laid out again.
                         state.map.setZoomAround(L.point(zoomPoint.x, zoomPoint.y), targetZoom, { animate: false });
                         requestAnimationFrame(() => {
-                            if (state.map) state.map.invalidateSize({ animate: false, pan: false });
+                            requestAnimationFrame(() => {
+                                if (!state.map) return;
+                                state.map.invalidateSize({ animate: false, pan: false });
+                            });
                         });
                     }
                 }
@@ -4119,6 +4133,23 @@
             return 'fa-arrow-up';
         }
 
+        function updateRoutePolylineWeights() {
+            if (!state.map) return;
+            const lines = [state.routeLine, ...(state.altRouteLines || [])];
+            const currentZoom = state.map.getZoom();
+            lines.forEach(line => {
+                if (!line || !line.setStyle) return;
+                const baseWeight = Number.isFinite(line._musafirBaseWeight)
+                    ? line._musafirBaseWeight : 5;
+                const baseZoom = Number.isFinite(line._musafirBaseZoom)
+                    ? line._musafirBaseZoom : 15;
+                const scale = state.map.getZoomScale(currentZoom, baseZoom);
+                // Keep a useful minimum/maximum while following zoom changes.
+                const weight = Math.max(3.5, Math.min(24, baseWeight * scale));
+                line.setStyle({ weight });
+            });
+        }
+
         function drawRoutePolylines() {
             if (state.routeLine) state.map.removeLayer(state.routeLine);
             state.altRouteLines.forEach(l => state.map.removeLayer(l));
@@ -4128,6 +4159,8 @@
                 state.routeOptions.forEach((opt, idx) => {
                     if (idx !== state.selectedRouteIdx) {
                         const alt = L.polyline(opt.polyCoords, { color: '#64748b', weight: 5, opacity: 0.45 }).addTo(state.map);
+                        alt._musafirBaseWeight = 5;
+                        alt._musafirBaseZoom = state.map.getZoom();
                         state.altRouteLines.push(alt);
                     }
                 });
@@ -4138,7 +4171,10 @@
                 // without suggesting a specific left/right lane. The route geometry still
                 // follows the selected maneuver at junctions, bends and exits.
                 state.routeLine = L.polyline(state.activeRoute.polyCoords, { color: '#10b981', weight: 11, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
+                state.routeLine._musafirBaseWeight = 11;
+                state.routeLine._musafirBaseZoom = state.map.getZoom();
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
+                updateRoutePolylineWeights();
             }
         }
 
