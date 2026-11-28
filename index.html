@@ -2300,12 +2300,22 @@
                         e.preventDefault();
                         enableNavFreePan(true);
                         state._navTouchPan = null;
+                        const dx = e.touches[1].clientX - e.touches[0].clientX;
+                        const dy = e.touches[1].clientY - e.touches[0].clientY;
+                        const rect = mapContainer.getBoundingClientRect();
                         state._rotateGesture = {
+                            mode: null,
                             startAngle: touchPairAngle(e.touches),
+                            startDistance: Math.hypot(dx, dy),
+                            startZoom: state.map ? state.map.getZoom() : 17,
                             startOffset: state.manualMapRotationDeg,
                             startFrozenRotation: Number.isFinite(state.navFrozenMapRotationDeg)
                                 ? state.navFrozenMapRotationDeg
-                                : (-state.renderHeading + state.manualMapRotationDeg)
+                                : (-state.renderHeading + state.manualMapRotationDeg),
+                            startMidpoint: {
+                                x: ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left,
+                                y: ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top
+                            }
                         };
                     }
                     return;
@@ -2329,13 +2339,38 @@
             mapContainer.addEventListener('touchmove', (e) => {
                 if (state.isNavigating && state._rotateGesture && e.touches.length >= 2) {
                     e.preventDefault();
-                    const delta = touchPairAngle(e.touches) - state._rotateGesture.startAngle;
-                    const wrapped = ((delta + 540) % 360) - 180;
-                    state.manualMapRotationDeg = state._rotateGesture.startOffset + wrapped;
-                    // Manual two-finger rotation changes the frozen orientation,
-                    // without allowing live GPS heading to take over mid-gesture.
-                    if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
-                        state.navFrozenMapRotationDeg = state._rotateGesture.startFrozenRotation + wrapped;
+                    const g = state._rotateGesture;
+                    const dx = e.touches[1].clientX - e.touches[0].clientX;
+                    const dy = e.touches[1].clientY - e.touches[0].clientY;
+                    const distance = Math.max(1, Math.hypot(dx, dy));
+                    const angleDelta = touchPairAngle(e.touches) - g.startAngle;
+                    const wrapped = ((angleDelta + 540) % 360) - 180;
+                    const scaleChange = Math.abs(distance / Math.max(1, g.startDistance) - 1);
+                    const rotationChange = Math.abs(wrapped);
+
+                    // Decide the two-finger gesture from its dominant movement:
+                    // spreading/pinching zooms; twisting rotates the map.
+                    if (!g.mode) {
+                        if (scaleChange >= 0.07 && scaleChange > rotationChange / 90) g.mode = 'zoom';
+                        else if (rotationChange >= 7) g.mode = 'rotate';
+                    }
+
+                    if (g.mode === 'zoom' && state.map) {
+                        const rect = mapContainer.getBoundingClientRect();
+                        const midpoint = L.point(
+                            ((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left,
+                            ((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top
+                        );
+                        const minZoom = state.map.getMinZoom();
+                        const maxZoom = state.map.getMaxZoom();
+                        const targetZoom = Math.max(minZoom, Math.min(maxZoom,
+                            g.startZoom + Math.log2(distance / Math.max(1, g.startDistance))));
+                        state.map.setZoomAround(midpoint, targetZoom, { animate: false });
+                    } else if (g.mode === 'rotate') {
+                        state.manualMapRotationDeg = g.startOffset + wrapped;
+                        if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
+                            state.navFrozenMapRotationDeg = g.startFrozenRotation + wrapped;
+                        }
                     }
                     cancelHold();
                     return;
