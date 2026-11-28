@@ -275,11 +275,12 @@
             /* v30: exact diagonal-sized square, centred on the fixed frame.
                JS refreshes --map-rotation-size from the live viewport. */
             position: absolute;
+            /* Keep the explicit 50% anchors: inset:auto here would reset
+               left/top and place the oversized map at its static position. */
             left: 50%;
             top: 50%;
             width: var(--map-rotation-size, 100vmax);
             height: var(--map-rotation-size, 100vmax);
-            inset: auto;
             transform: translate3d(-50%, -50%, 0) rotate(0deg);
             z-index: 0;
             background: #e2e8f0;
