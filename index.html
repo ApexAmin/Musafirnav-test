@@ -2153,8 +2153,11 @@
                 preferCanvas: false,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
-                zoomAnimation: true,
-                markerZoomAnimation: true,
+                // DIAGNOSTIC v20: disable Leaflet's animated zoom transform.
+                // This forces a direct redraw at the target zoom and helps isolate
+                // SVG route-overlay alignment from Leaflet's animated pane transforms.
+                zoomAnimation: false,
+                markerZoomAnimation: false,
                 zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
 
