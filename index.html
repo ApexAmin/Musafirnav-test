@@ -255,12 +255,11 @@
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-viewport {
-            /* v30: fixed clipping frame follows the Android visible viewport. */
+            /* Fixed frame fills the viewport without over-constraining inset + size. */
             position: fixed;
             inset: 0;
-            width: 100vw;
-            height: 100vh; /* fallback for older browsers */
-            height: 100dvh;
+            width: auto;
+            height: auto;
             overflow: hidden;
             z-index: 0;
             isolation: isolate;
@@ -272,16 +271,14 @@
         }
 
         #map-rotator {
-            /* v30: exact diagonal-sized square, centred on the fixed frame.
-               JS refreshes --map-rotation-size from the live viewport. */
+            /* JS positions this diagonal-sized square with explicit pixel
+               coordinates. Rotation changes only the angle, never its anchor. */
             position: absolute;
-            /* Keep the explicit 50% anchors: inset:auto here would reset
-               left/top and place the oversized map at its static position. */
-            left: 50%;
-            top: 50%;
+            left: 0;
+            top: 0;
             width: var(--map-rotation-size, 100vmax);
             height: var(--map-rotation-size, 100vmax);
-            transform: translate3d(-50%, -50%, 0) rotate(0deg);
+            transform: rotate(0deg);
             z-index: 0;
             background: #e2e8f0;
             overflow: hidden;
@@ -2059,15 +2056,18 @@
             const viewport = document.getElementById('map-viewport');
             const rotator = document.getElementById('map-rotator');
             if (viewport && rotator) {
-                // Prefer the live visual viewport on Android; fall back to the
-                // layout viewport. Keep the square's centre at the frame centre.
-                const vv = window.visualViewport;
-                const width = Math.max(1, Math.round(vv?.width || window.innerWidth || document.documentElement.clientWidth));
-                const height = Math.max(1, Math.round(vv?.height || window.innerHeight || document.documentElement.clientHeight));
+                // Measure the actual fixed frame after CSS layout. Do not mix
+                // visualViewport dimensions with layout-viewport coordinates.
+                const width = Math.max(1, viewport.clientWidth || window.innerWidth || 1);
+                const height = Math.max(1, viewport.clientHeight || window.innerHeight || 1);
                 const diagonal = Math.ceil(Math.hypot(width, height));
-                viewport.style.width = width + 'px';
-                viewport.style.height = height + 'px';
-                rotator.style.setProperty('--map-rotation-size', diagonal + 'px');
+                const left = (width - diagonal) / 2;
+                const top = (height - diagonal) / 2;
+                rotator.style.width = diagonal + 'px';
+                rotator.style.height = diagonal + 'px';
+                rotator.style.left = left + 'px';
+                rotator.style.top = top + 'px';
+                rotator.style.transform = 'rotate(0deg)';
             }
             if (invalidateMap && state.map) {
                 requestAnimationFrame(() => state.map && state.map.invalidateSize({ animate: false, pan: false }));
@@ -2760,7 +2760,7 @@
                     const mapRotDeg = (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)
                         ? state.navFrozenMapRotationDeg
                         : liveMapRotation).toFixed(2);
-                    const mapRotTransform = `translate3d(-50%, -50%, 0) rotate(${mapRotDeg}deg)`;
+                    const mapRotTransform = `rotate(${mapRotDeg}deg)`;
                     if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
                         rotatorEl.style.transform = mapRotTransform;
                     }
@@ -2789,8 +2789,8 @@
                     }
                     updateSmoothHudReadouts(dtSec);
                 } else {
-                    if (rotatorEl && rotatorEl.style.transform !== 'translate3d(-50%, -50%, 0) rotate(0deg)') {
-                        rotatorEl.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                    if (rotatorEl && rotatorEl.style.transform !== 'rotate(0deg)') {
+                        rotatorEl.style.transform = 'rotate(0deg)';
                     }
                     if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                 }
