@@ -2243,7 +2243,10 @@
                     triggerHoldAtClientXY(touch.clientX, touch.clientY);
                     holdTimer = null;
                 }, 550);
-            }, { passive: true });
+            // Capture phase is essential here: Leaflet registers its own touch
+            // handlers during map creation. Running this listener in capture phase
+            // ensures North Up is applied BEFORE Leaflet snapshots gesture points.
+            }, { passive: true, capture: true });
 
             mapContainer.addEventListener('touchmove', (e) => {
                 if (!startPt || e.touches.length !== 1) return;
@@ -2290,7 +2293,9 @@
                     triggerHoldAtClientXY(e.clientX, e.clientY);
                     holdTimer = null;
                 }, 550);
-            });
+            // Match the touch path: normalize rotation before Leaflet handles
+            // the mouse gesture, not after its own mousedown listener has run.
+            }, true);
 
             mapContainer.addEventListener('mousemove', (e) => {
                 if (!startPt) return;
