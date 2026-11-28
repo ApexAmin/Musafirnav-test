@@ -277,8 +277,11 @@
             position: absolute;
             left: 50%;
             top: 50%;
-            width: 160vmax;
-            height: 160vmax;
+            /* A square whose side is the sum of viewport width and height
+               is larger than the screen diagonal, so it covers every corner
+               at any rotation without creating an enormous GPU surface. */
+            width: calc(100vw + 100vh);
+            height: calc(100vw + 100vh);
             inset: auto;
             transform: translate3d(-50%, -50%, 0) rotate(0deg);
             z-index: 0;
