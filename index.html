@@ -255,18 +255,20 @@
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-rotator {
+            /* DIAGNOSTIC v22: no oversized rotation canvas and no transformed
+               ancestor. With map rotation disabled in this diagnostic build,
+               Leaflet receives a viewport-sized, untransformed container. */
             position: fixed;
-            top: 50%;
-            left: 50%;
-            width: 250vmax;
-            height: 250vmax;
-            transform: translate3d(-50%, -50%, 0) rotate(0deg);
+            inset: 0;
+            width: auto;
+            height: auto;
+            transform: none;
             z-index: 0;
             background: #e2e8f0;
             overflow: hidden;
             transform-origin: 50% 50%;
-            will-change: transform;
-            backface-visibility: hidden;
+            will-change: auto;
+            backface-visibility: visible;
             transition: background-color 0.35s ease;
         }
 
@@ -279,24 +281,21 @@
         }
 
         #map {
-            /* Keep Leaflet's coordinate viewport equal to the visible screen.
-               The oversized parent exists only as a rotation canvas; it must
-               not become Leaflet's map-size/gesture coordinate system. */
+            /* DIAGNOSTIC v22: Leaflet map fills its parent directly. No
+               translate transform, oversized canvas, or alternate viewport. */
             position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 100vw;
-            height: 100vh;
-            transform: translate3d(-50%, -50%, 0);
-            overflow: visible !important;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform: none;
+            overflow: hidden;
             background: transparent;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
             user-select: none;
         }
 
-        /* Allow buffered tiles outside the screen-sized Leaflet viewport to
-           remain visible while the oversized rotation canvas turns. */
+        /* Keep Leaflet pane clipping under Leaflet's own viewport control. */
         #map .leaflet-pane,
         #map .leaflet-map-pane,
         #map .leaflet-tile-pane,
@@ -2148,13 +2147,13 @@
                 zoomControl: false,
                 attributionControl: true,
                 tap: false,
-                // DIAGNOSTIC v21: use Leaflet Canvas instead of SVG for vector overlays.
+                // DIAGNOSTIC v22: retain Canvas renderer while testing a plain viewport-sized map container.
                 // This isolates whether the route Polyline's SVG overlay is being
                 // composited or transformed differently from the raster map tiles.
                 preferCanvas: true,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
-                // DIAGNOSTIC v20: disable Leaflet's animated zoom transform.
+                // DIAGNOSTIC v20: keep Leaflet animated zoom disabled for this layout test.
                 // This forces a direct redraw at the target zoom and helps isolate
                 // SVG route-overlay alignment from Leaflet's animated pane transforms.
                 zoomAnimation: false,
