@@ -255,12 +255,14 @@
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-rotator {
+            /* v24: keep Leaflet's actual viewport equal to the visible screen.
+               Rotate the full-screen map surface around its centre; do not use
+               an oversized 250vmax parent or a translated child map. */
             position: fixed;
-            top: 50%;
-            left: 50%;
-            width: 250vmax;
-            height: 250vmax;
-            transform: translate3d(-50%, -50%, 0) rotate(0deg);
+            inset: 0;
+            width: auto;
+            height: auto;
+            transform: rotate(0deg);
             z-index: 0;
             background: #e2e8f0;
             overflow: hidden;
@@ -279,16 +281,13 @@
         }
 
         #map {
-            /* Keep Leaflet's coordinate viewport equal to the visible screen.
-               The oversized parent exists only as a rotation canvas; it must
-               not become Leaflet's map-size/gesture coordinate system. */
+            /* v24: Leaflet fills the full-screen rotator directly. */
             position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 100vw;
-            height: 100vh;
-            transform: translate3d(-50%, -50%, 0);
-            overflow: visible !important;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform: none;
+            overflow: hidden;
             background: transparent;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
@@ -2675,7 +2674,7 @@
                     // Manual two-finger twist is applied as an offset to the live heading;
                     // swipe never forces North Up. Recenter clears the offset.
                     const mapRotDeg = (-state.renderHeading + state.manualMapRotationDeg).toFixed(2);
-                    const mapRotTransform = `translate3d(-50%, -50%, 0) rotate(${mapRotDeg}deg)`;
+                    const mapRotTransform = `rotate(${mapRotDeg}deg)`;
                     if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
                         rotatorEl.style.transform = mapRotTransform;
                     }
@@ -2700,8 +2699,8 @@
                     }
                     updateSmoothHudReadouts(dtSec);
                 } else {
-                    if (rotatorEl && rotatorEl.style.transform !== 'translate3d(-50%, -50%, 0) rotate(0deg)') {
-                        rotatorEl.style.transform = 'translate3d(-50%, -50%, 0) rotate(0deg)';
+                    if (rotatorEl && rotatorEl.style.transform !== 'rotate(0deg)') {
+                        rotatorEl.style.transform = 'rotate(0deg)';
                     }
                     if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                 }
