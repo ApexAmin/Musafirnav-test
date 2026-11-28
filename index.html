@@ -254,10 +254,27 @@
         }
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
-        #map-rotator {
-            /* v27: overscan the Leaflet surface so rotating it cannot expose
-               blank corners. The visible screen stays centred on the map. */
+        #map-viewport {
+            /* v28: keep a stationary, screen-sized clipping frame. Only the
+               oversized map surface inside this frame is allowed to rotate. */
             position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            z-index: 0;
+            isolation: isolate;
+            background: #e2e8f0;
+        }
+
+        html.dark #map-viewport {
+            background: #0f172a;
+        }
+
+        #map-rotator {
+            /* Leaflet's own viewport remains overscanned; the outer frame
+               clips it to the physical screen without rotating the frame. */
+            position: absolute;
             left: 50%;
             top: 50%;
             width: 160vmax;
@@ -499,9 +516,11 @@
 </head>
 <body class="bg-slate-900 text-slate-900">
 
-    <!-- Fullscreen 2D Rotatable Map Container -->
-    <div id="map-rotator">
-        <div id="map"></div>
+    <!-- Fixed screen frame; only the overscanned map surface rotates. -->
+    <div id="map-viewport">
+        <div id="map-rotator">
+            <div id="map"></div>
+        </div>
     </div>
 
     <!-- Fixed Upright Arrow Overlay During Active Navigation (Locked Follow Mode Only) -->
