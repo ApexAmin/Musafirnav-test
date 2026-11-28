@@ -271,17 +271,17 @@
         }
 
         #map-rotator {
-            /* JS positions this diagonal-sized square with explicit pixel
-               coordinates. Rotation changes only the angle, never its anchor. */
+            /* Overscan exists only as a rotation frame. Leaflet itself remains
+               screen-sized and is centred numerically inside this frame. */
             position: absolute;
             left: 0;
             top: 0;
-            width: var(--map-rotation-size, 100vmax);
-            height: var(--map-rotation-size, 100vmax);
+            width: 1px;
+            height: 1px;
             transform: rotate(0deg);
             z-index: 0;
             background: #e2e8f0;
-            overflow: hidden;
+            overflow: visible;
             transform-origin: 50% 50%;
             will-change: transform;
             backface-visibility: hidden;
@@ -297,14 +297,16 @@
         }
 
         #map {
-            /* Leaflet uses the overscanned square; its centre remains aligned
-               with the physical screen centre while the surface rotates. */
+            /* Leaflet's coordinate system is exactly the visible screen size.
+               JS places this screen-sized map at the centre of the overscan
+               rotation frame without scaling or translating the map itself. */
             position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
+            left: 0;
+            top: 0;
+            width: 1px;
+            height: 1px;
             transform: none;
-            overflow: hidden;
+            overflow: visible !important;
             background: transparent;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
@@ -514,7 +516,7 @@
 </head>
 <body class="bg-slate-900 text-slate-900">
 
-    <!-- Fixed screen frame; only the overscanned map surface rotates. -->
+    <!-- Fixed screen frame; Leaflet stays screen-sized inside a separate rotation overscan frame. -->
     <div id="map-viewport">
         <div id="map-rotator">
             <div id="map"></div>
@@ -2055,22 +2057,35 @@
         function syncDeviceViewportLayout(invalidateMap = true) {
             const viewport = document.getElementById('map-viewport');
             const rotator = document.getElementById('map-rotator');
-            if (viewport && rotator) {
-                // Measure the actual fixed frame after CSS layout. Do not mix
-                // visualViewport dimensions with layout-viewport coordinates.
-                const width = Math.max(1, viewport.clientWidth || window.innerWidth || 1);
-                const height = Math.max(1, viewport.clientHeight || window.innerHeight || 1);
+            const mapEl = document.getElementById('map');
+            if (viewport && rotator && mapEl) {
+                // Use one coordinate space throughout: the fixed viewport's
+                // own CSS-pixel dimensions. Never feed visualViewport offsets
+                // into elements positioned relative to this fixed frame.
+                const width = Math.max(1, Math.round(viewport.clientWidth || window.innerWidth || 1));
+                const height = Math.max(1, Math.round(viewport.clientHeight || window.innerHeight || 1));
                 const diagonal = Math.ceil(Math.hypot(width, height));
-                const left = (width - diagonal) / 2;
-                const top = (height - diagonal) / 2;
+
+                // The outer square only supplies enough tile area for rotation.
+                // Its centre is the exact centre of the visible viewport.
                 rotator.style.width = diagonal + 'px';
                 rotator.style.height = diagonal + 'px';
-                rotator.style.left = left + 'px';
-                rotator.style.top = top + 'px';
-                rotator.style.transform = 'rotate(0deg)';
+                rotator.style.left = ((width - diagonal) / 2) + 'px';
+                rotator.style.top = ((height - diagonal) / 2) + 'px';
+
+                // Critical: Leaflet's own container stays the real screen size,
+                // centred inside the overscan square. No CSS scale/translate is
+                // applied to its coordinate system.
+                mapEl.style.width = width + 'px';
+                mapEl.style.height = height + 'px';
+                mapEl.style.left = ((diagonal - width) / 2) + 'px';
+                mapEl.style.top = ((diagonal - height) / 2) + 'px';
             }
             if (invalidateMap && state.map) {
-                requestAnimationFrame(() => state.map && state.map.invalidateSize({ animate: false, pan: false }));
+                requestAnimationFrame(() => {
+                    if (!state.map) return;
+                    state.map.invalidateSize({ animate: false, pan: false });
+                });
             }
         }
 
