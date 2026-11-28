@@ -3973,7 +3973,10 @@
 
         function trimPassedRoutePolyline(progressMeters) {
             const route = state.activeRoute;
-            if (!state.isNavigating || !route || !state.routeLine || !Array.isArray(route.polyCoords) || route.polyCoords.length < 2) {
+            // During live rerouting, keep the last valid route geometry unchanged.
+            // Rebuilding it from the current GPS fix can create a misleading straight
+            // segment from an off-route position back to the old route.
+            if (state.isRerouting || !state.isNavigating || !route || !state.routeLine || !Array.isArray(route.polyCoords) || route.polyCoords.length < 2) {
                 return;
             }
 
