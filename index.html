@@ -2148,9 +2148,10 @@
                 zoomControl: false,
                 attributionControl: true,
                 tap: false,
-                // SVG keeps route geometry visually synchronized during pinch zoom;
-                // Canvas redraws can appear to lag on some mobile browsers.
-                preferCanvas: false,
+                // DIAGNOSTIC v21: use Leaflet Canvas instead of SVG for vector overlays.
+                // This isolates whether the route Polyline's SVG overlay is being
+                // composited or transformed differently from the raster map tiles.
+                preferCanvas: true,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
                 // DIAGNOSTIC v20: disable Leaflet's animated zoom transform.
