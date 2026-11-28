@@ -2233,10 +2233,10 @@
                 if (e.touches.length >= 2) {
                     cancelHold();
                     startPt = null;
-                    // During navigation, two fingers are reserved for rotation;
-                    // pinch zoom is disabled so Leaflet cannot scale the route/map.
                     if (state.isNavigating) {
+                        e.preventDefault();
                         enableNavFreePan(true);
+                        state._navTouchPan = null;
                         state._rotateGesture = {
                             startAngle: touchPairAngle(e.touches),
                             startOffset: state.manualMapRotationDeg
@@ -2246,19 +2246,43 @@
                 }
                 const touch = e.touches[0];
                 startPt = { x: touch.clientX, y: touch.clientY };
+                if (state.isNavigating) {
+                    e.preventDefault();
+                    enableNavFreePan(true);
+                    state._navTouchPan = { x: touch.clientX, y: touch.clientY };
+                }
                 cancelHold();
-                holdTimer = setTimeout(() => {
-                    triggerHoldAtClientXY(touch.clientX, touch.clientY);
-                    holdTimer = null;
-                }, 550);
-            }, { passive: true, capture: true });
+                if (!state.isNavigating) {
+                    holdTimer = setTimeout(() => {
+                        triggerHoldAtClientXY(touch.clientX, touch.clientY);
+                        holdTimer = null;
+                    }, 550);
+                }
+            }, { passive: false, capture: true });
 
             mapContainer.addEventListener('touchmove', (e) => {
                 if (state.isNavigating && state._rotateGesture && e.touches.length >= 2) {
+                    e.preventDefault();
                     const delta = touchPairAngle(e.touches) - state._rotateGesture.startAngle;
-                    // Keep the chosen angle continuous across the -180/180 boundary.
                     const wrapped = ((delta + 540) % 360) - 180;
                     state.manualMapRotationDeg = state._rotateGesture.startOffset + wrapped;
+                    cancelHold();
+                    return;
+                }
+                if (state.isNavigating && state._navTouchPan && e.touches.length === 1) {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    const dx = touch.clientX - state._navTouchPan.x;
+                    const dy = touch.clientY - state._navTouchPan.y;
+                    state._navTouchPan = { x: touch.clientX, y: touch.clientY };
+                    const mapRotation = (-state.renderHeading + state.manualMapRotationDeg) * Math.PI / 180;
+                    // Convert the screen-space finger vector into the map's local,
+                    // counter-rotated coordinate space so the map follows the finger.
+                    const localX = Math.cos(mapRotation) * dx + Math.sin(mapRotation) * dy;
+                    const localY = -Math.sin(mapRotation) * dx + Math.cos(mapRotation) * dy;
+                    if (Math.hypot(dx, dy) > 0.5 && state.map) {
+                        state.map.panBy([-localX, -localY], { animate: false });
+                    }
                     cancelHold();
                     return;
                 }
@@ -2266,15 +2290,13 @@
                 const touch = e.touches[0];
                 const dx = touch.clientX - startPt.x;
                 const dy = touch.clientY - startPt.y;
-                if (Math.hypot(dx, dy) > 8) {
-                    cancelHold();
-                    if (state.isNavigating) enableNavFreePan(true);
-                }
-            }, { passive: true, capture: true });
+                if (Math.hypot(dx, dy) > 8) cancelHold();
+            }, { passive: false, capture: true });
 
             const finishTouchGesture = () => {
                 cancelHold();
                 startPt = null;
+                state._navTouchPan = null;
                 state._rotateGesture = null;
                 setTimeout(() => { state._userGestureActive = false; }, 160);
             };
@@ -2678,7 +2700,9 @@
                     if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
                         rotatorEl.style.transform = mapRotTransform;
                     }
-                    if (arrowEl) arrowEl.style.transform = 'rotate(0deg)';
+                    // The marker sits inside the rotated map. Counter-rotate its
+                    // arrow so it still points in the true direction of travel on screen.
+                    if (arrowEl) arrowEl.style.transform = `rotate(${(-mapRotDeg).toFixed(2)}deg)`;
                     if (!state.navFreePan) {
                         if (state.map) {
                             const panDist = state._lastPanLat === undefined
@@ -4291,6 +4315,9 @@
             state.manualMapRotationDeg = 0;
             state._rotateGesture = null;
             if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
+            // Navigation uses our rotation-aware one-finger pan handler instead of
+            // Leaflet's screen-axis drag handler (which is misaligned under CSS rotation).
+            if (state.map && state.map.dragging) state.map.dragging.disable();
             state.lockedPanHeading = state.renderHeading;
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
@@ -4357,6 +4384,7 @@
             state._rotateGesture = null;
             state.manualMapRotationDeg = 0;
             if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
+            if (state.map && state.map.dragging) state.map.dragging.enable();
             state.offRouteStrikes = 0;
             state.lastRouteProgressMeters = 0;
             state.smoothProgressMeters = 0;
