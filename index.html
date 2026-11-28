@@ -4396,7 +4396,10 @@
             state.manualMapRotationDeg = 0;
             state.navFrozenMapRotationDeg = null;
             state._rotateGesture = null;
-            if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
+            // Keep Leaflet pinch zoom enabled during navigation. The custom
+            // two-finger handler below continues to track Manual Rotate, while
+            // Leaflet handles the pinch scale on the same map coordinate system.
+            if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
             // Navigation uses our rotation-aware one-finger pan handler instead of
             // Leaflet's screen-axis drag handler (which is misaligned under CSS rotation).
             if (state.map && state.map.dragging) state.map.dragging.disable();
