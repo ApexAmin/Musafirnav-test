@@ -2415,23 +2415,24 @@
                     // could let a small twist claim the gesture before pinch began.
                     // Once selected, keep the gesture mode until the fingers lift.
                     if (!g.mode) {
-                        if (scaleChange >= 0.025 && scaleChange >= rotationChange / 180) {
+                        if (scaleChange >= 0.04 && scaleChange >= rotationChange / 150) {
                             g.mode = 'zoom';
-                        } else if (rotationChange >= 6 && scaleChange < 0.025) {
+                        } else if (rotationChange >= 7 && scaleChange < 0.035) {
                             g.mode = 'rotate';
                         }
                     }
 
                     if (g.mode === 'zoom') {
-                        // Native Leaflet touchZoom owns this gesture. Do not call
-                        // setZoom from our capture listener: doing so rebuilds the
-                        // tile grid while Leaflet is also transforming the map pane.
-                        // The tile layer is configured to refresh after zoom settles.
+                        // Native Leaflet touchZoom exclusively owns this gesture.
+                        // Do not mutate zoom or stop propagation: Leaflet must receive
+                        // the same touch stream from its original touchstart onward.
                         return;
                     } else if (g.mode === 'rotate') {
-                        // Rotation is the only custom two-finger gesture, so prevent
-                        // Leaflet/browser zoom once rotation has been selected.
+                        // This capture listener runs before Leaflet's bubbling
+                        // touch handlers. Stop the event here so Leaflet cannot
+                        // reinterpret an already-selected rotation as pinch zoom.
                         e.preventDefault();
+                        e.stopImmediatePropagation();
                         state.manualMapRotationDeg = g.startOffset + wrapped;
                         if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
                             state.navFrozenMapRotationDeg = g.startFrozenRotation + wrapped;
