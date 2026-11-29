@@ -271,8 +271,8 @@
         }
 
         #map-rotator {
-            /* Overscan exists only as a rotation frame. Leaflet itself remains
-               screen-sized and is centred numerically inside this frame. */
+            /* Rotation-safe square; Leaflet fills this frame so tiles exist
+               beyond the visible screen edges while the map is rotated. */
             position: absolute;
             left: 0;
             top: 0;
@@ -297,9 +297,8 @@
         }
 
         #map {
-            /* Leaflet's coordinate system is exactly the visible screen size.
-               JS places this screen-sized map at the centre of the overscan
-               rotation frame without scaling or translating the map itself. */
+            /* JS sizes this Leaflet map to the full rotation-safe overscan
+               square, keeping the geographic centre aligned with the viewport. */
             position: absolute;
             left: 0;
             top: 0;
@@ -2099,13 +2098,15 @@
                 rotator.style.left = ((width - diagonal) / 2) + 'px';
                 rotator.style.top = ((height - diagonal) / 2) + 'px';
 
-                // Critical: Leaflet's own container stays the real screen size,
-                // centred inside the overscan square. No CSS scale/translate is
-                // applied to its coordinate system.
-                mapEl.style.width = width + 'px';
-                mapEl.style.height = height + 'px';
-                mapEl.style.left = ((diagonal - width) / 2) + 'px';
-                mapEl.style.top = ((diagonal - height) / 2) + 'px';
+                // Leaflet must use the FULL overscan square, not only the visible
+                // screen dimensions. The square's centre matches the viewport
+                // centre, so its geographic centre remains correctly aligned.
+                // This gives rotated navigation enough real map/tile area beyond
+                // every screen edge instead of revealing an unrendered boundary.
+                mapEl.style.width = diagonal + 'px';
+                mapEl.style.height = diagonal + 'px';
+                mapEl.style.left = '0px';
+                mapEl.style.top = '0px';
             }
             if (invalidateMap && state.map) {
                 requestAnimationFrame(() => {
@@ -2264,9 +2265,10 @@
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 subdomains: 'abc',
-                // Load a generous tile margin so the screen-sized Leaflet
-                // viewport still has map coverage when its parent rotates.
-                keepBuffer: 8,
+                // The map now uses a rotation-safe overscan square. Keep an
+                // additional tile margin around that larger viewport so quick
+                // zooms and rotation do not expose empty tile edges.
+                keepBuffer: 12,
                 // Keep requesting visible tiles while the zoom level changes,
                 // both during ordinary pinch zoom and navigation pinch zoom.
                 // Waiting for idle leaves blank/uncovered areas until fingers lift.
