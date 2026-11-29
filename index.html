@@ -2241,10 +2241,11 @@
                 // Load a generous tile margin so the screen-sized Leaflet
                 // viewport still has map coverage when its parent rotates.
                 keepBuffer: 6,
-                // Retain the current tile set during zoom and fetch the final
-                // visible tiles once the gesture has settled.
-                updateWhenZooming: false,
-                updateWhenIdle: true,
+                // Keep requesting visible tiles while the zoom level changes,
+                // both during ordinary pinch zoom and navigation pinch zoom.
+                // Waiting for idle leaves blank/uncovered areas until fingers lift.
+                updateWhenZooming: true,
+                updateWhenIdle: false,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
