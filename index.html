@@ -2246,12 +2246,18 @@
                 // Waiting for idle leaves blank/uncovered areas until fingers lift.
                 updateWhenZooming: true,
                 updateWhenIdle: false,
+                // Throttle tile-grid refreshes during continuous pinch zoom to
+                // reduce flashing while still requesting coverage before release.
+                updateInterval: 250,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
             // Leaflet keeps SVG stroke widths in CSS pixels by default. Scale
             // route strokes with the map zoom so the route corridor remains
             // visually proportional to the map instead of looking detached.
+            state.map.on('zoom', () => {
+                updateRoutePolylineWeights();
+            });
             state.map.on('zoomend', () => {
                 updateRoutePolylineWeights();
                 if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
@@ -4176,7 +4182,7 @@
                     ? line._musafirBaseZoom : 15;
                 const scale = state.map.getZoomScale(currentZoom, baseZoom);
                 // Keep a useful minimum/maximum while following zoom changes.
-                const weight = Math.max(3.5, Math.min(24, baseWeight * scale));
+                const weight = Math.max(2.5, Math.min(11, baseWeight * scale));
                 line.setStyle({ weight });
             });
         }
@@ -4189,8 +4195,8 @@
             if (!state.isNavigating) {
                 state.routeOptions.forEach((opt, idx) => {
                     if (idx !== state.selectedRouteIdx) {
-                        const alt = L.polyline(opt.polyCoords, { renderer: state.routeRenderer, color: '#64748b', weight: 5, opacity: 0.45 }).addTo(state.map);
-                        alt._musafirBaseWeight = 5;
+                        const alt = L.polyline(opt.polyCoords, { renderer: state.routeRenderer, color: '#64748b', weight: 3.5, opacity: 0.45 }).addTo(state.map);
+                        alt._musafirBaseWeight = 3.5;
                         alt._musafirBaseZoom = state.map.getZoom();
                         state.altRouteLines.push(alt);
                     }
@@ -4201,8 +4207,8 @@
                 // A wider route corridor makes ordinary straight travel easier to read
                 // without suggesting a specific left/right lane. The route geometry still
                 // follows the selected maneuver at junctions, bends and exits.
-                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#10b981', weight: 11, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
-                state.routeLine._musafirBaseWeight = 11;
+                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#10b981', weight: 6, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
+                state.routeLine._musafirBaseWeight = 6;
                 state.routeLine._musafirBaseZoom = state.map.getZoom();
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
                 updateRoutePolylineWeights();
