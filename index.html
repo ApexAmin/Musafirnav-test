@@ -2211,9 +2211,11 @@
                 attributionControl: true,
                 // Pinch zoom stays available before navigation; disabled dynamically at nav start.
                 tap: false,
-                // SVG keeps route geometry visually synchronized during pinch zoom;
-                // Canvas redraws can appear to lag on some mobile browsers.
-                preferCanvas: false,
+                // Use Canvas for route geometry. With a CSS-rotated overscan parent,
+                // SVG path transforms can visually drift from raster tiles during
+                // simultaneous pan/zoom on mobile WebViews. Canvas redraws from
+                // geographic coordinates on Leaflet view changes instead.
+                preferCanvas: true,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
                 // Custom navigation pinch applies one settled zoom at gesture end.
@@ -2224,6 +2226,10 @@
                 fadeAnimation: false,
                 zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
+
+            // A single dedicated Canvas renderer keeps active and alternate route
+            // polylines in the same Leaflet overlay coordinate space as the map.
+            state.routeRenderer = L.canvas({ padding: 0.5, tolerance: 8 });
 
             state.tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
@@ -2241,7 +2247,15 @@
             // Leaflet keeps SVG stroke widths in CSS pixels by default. Scale
             // route strokes with the map zoom so the route corridor remains
             // visually proportional to the map instead of looking detached.
-            state.map.on('zoomend', updateRoutePolylineWeights);
+            state.map.on('zoomend', () => {
+                updateRoutePolylineWeights();
+                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
+                (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
+            });
+            state.map.on('moveend', () => {
+                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
+                (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
+            });
 
             setTimeout(() => {
                 if (state.map) state.map.invalidateSize({ animate: false });
@@ -4158,7 +4172,7 @@
             if (!state.isNavigating) {
                 state.routeOptions.forEach((opt, idx) => {
                     if (idx !== state.selectedRouteIdx) {
-                        const alt = L.polyline(opt.polyCoords, { color: '#64748b', weight: 5, opacity: 0.45 }).addTo(state.map);
+                        const alt = L.polyline(opt.polyCoords, { renderer: state.routeRenderer, color: '#64748b', weight: 5, opacity: 0.45 }).addTo(state.map);
                         alt._musafirBaseWeight = 5;
                         alt._musafirBaseZoom = state.map.getZoom();
                         state.altRouteLines.push(alt);
@@ -4170,7 +4184,7 @@
                 // A wider route corridor makes ordinary straight travel easier to read
                 // without suggesting a specific left/right lane. The route geometry still
                 // follows the selected maneuver at junctions, bends and exits.
-                state.routeLine = L.polyline(state.activeRoute.polyCoords, { color: '#10b981', weight: 11, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
+                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#10b981', weight: 11, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
                 state.routeLine._musafirBaseWeight = 11;
                 state.routeLine._musafirBaseZoom = state.map.getZoom();
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
