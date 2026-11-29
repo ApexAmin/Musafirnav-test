@@ -2922,9 +2922,11 @@
                                 ? 999
                                 : haversineMeters(state._lastPanLat, state._lastPanLng, state.renderLat, state.renderLng);
                             const panElapsed = now - (state._lastPanAt || 0);
-                            // Keep the vehicle smoothly framed during navigation. Small,
-                            // frequent non-animated pans avoid the visible 1.5m map jumps.
-                            if (panDist > 0.35 && panElapsed >= 45) {
+                            // Keep GPS marker interpolation smooth, but avoid forcing a
+                            // full Leaflet map-pan/tile-grid update on nearly every frame.
+                            // A modest distance/time gate reduces repeated raster tile
+                            // invalidation while keeping the vehicle acceptably framed.
+                            if (panDist > 0.8 && panElapsed >= 120) {
                                 // animate:false emits no dragstart; leave gesture tracking free
                                 // so a real finger swipe can immediately take over the map.
                                 state.map.panTo([state.renderLat, state.renderLng], { animate: false, noMoveStart: true });
@@ -4200,7 +4202,7 @@
                 // across zoom levels. Alternate routes remain slightly thinner.
                 const baseWeight = Number.isFinite(line._musafirBaseWeight)
                     ? line._musafirBaseWeight : 5;
-                const weight = baseWeight >= 5 ? 4.2 : 3.2;
+                const weight = baseWeight >= 5 ? 5.0 : 3.5;
                 if (Math.abs((line.options && line.options.weight || 0) - weight) > 0.01) {
                     line.setStyle({ weight });
                 }
@@ -4227,7 +4229,7 @@
                 // A wider route corridor makes ordinary straight travel easier to read
                 // without suggesting a specific left/right lane. The route geometry still
                 // follows the selected maneuver at junctions, bends and exits.
-                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#10b981', weight: 6, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
+                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#10b981', weight: 5, opacity: 0.84, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
                 state.routeLine._musafirBaseWeight = 6;
                 state.routeLine._musafirBaseZoom = state.map.getZoom();
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
