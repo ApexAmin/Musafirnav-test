@@ -1875,6 +1875,8 @@
         // =========================================================================
         let _ttsKeepAliveTimer = null;
         let _ttsUserUnlocked = false;
+        const _pendingSpeechTimers = new Set();
+        let _speechCancelGeneration = 0;
 
         function loadEnglishNavVoice() {
             try {
@@ -1977,9 +1979,12 @@
 
             // Do not cancel an already scheduled phrase. Multiple navigation
             // announcements must be allowed to play in order instead of dropping turns.
-            state._speakTimer = setTimeout(() => {
+            const speechGeneration = _speechCancelGeneration;
+            const speechTimer = setTimeout(() => {
+                _pendingSpeechTimers.delete(speechTimer);
+                if (state._speakTimer === speechTimer) state._speakTimer = null;
                 try {
-                    if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+                    if (!state.voiceEnabled || speechGeneration !== _speechCancelGeneration || !('speechSynthesis' in window)) return;
                     const synth = window.speechSynthesis;
                     if (synth.paused) synth.resume();
 
@@ -2010,6 +2015,27 @@
                     synth.speak(utter);
                 } catch (e) {}
             }, 10);
+            state._speakTimer = speechTimer;
+            _pendingSpeechTimers.add(speechTimer);
+        }
+
+        function cancelNavigationSpeech() {
+            _speechCancelGeneration++;
+            _pendingSpeechTimers.forEach(timer => clearTimeout(timer));
+            _pendingSpeechTimers.clear();
+            if (state._speakTimer) clearTimeout(state._speakTimer);
+            state._speakTimer = null;
+            try {
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            } catch (e) {}
+            // Stop a native bridge too when the host exposes a stop method.
+            try {
+                if (window.AndroidTts && typeof window.AndroidTts.stop === 'function') window.AndroidTts.stop();
+                if (window.NativeTts && typeof window.NativeTts.stop === 'function') window.NativeTts.stop();
+                if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ttsStop) {
+                    window.webkit.messageHandlers.ttsStop.postMessage({ action: 'stop' });
+                }
+            } catch (e) {}
         }
 
         function toggleVoiceGuidance() {
@@ -2240,7 +2266,7 @@
                 subdomains: 'abc',
                 // Load a generous tile margin so the screen-sized Leaflet
                 // viewport still has map coverage when its parent rotates.
-                keepBuffer: 6,
+                keepBuffer: 8,
                 // Keep requesting visible tiles while the zoom level changes,
                 // both during ordinary pinch zoom and navigation pinch zoom.
                 // Waiting for idle leaves blank/uncovered areas until fingers lift.
@@ -2248,7 +2274,7 @@
                 updateWhenIdle: false,
                 // Throttle tile-grid refreshes during continuous pinch zoom to
                 // reduce flashing while still requesting coverage before release.
-                updateInterval: 250,
+                updateInterval: 500,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
@@ -4180,9 +4206,12 @@
                     ? line._musafirBaseWeight : 5;
                 const baseZoom = Number.isFinite(line._musafirBaseZoom)
                     ? line._musafirBaseZoom : 15;
-                const scale = state.map.getZoomScale(currentZoom, baseZoom);
-                // Keep a useful minimum/maximum while following zoom changes.
-                const weight = Math.max(2.5, Math.min(11, baseWeight * scale));
+                // Use a restrained zoom response: Leaflet stroke widths are CSS
+                // pixels, so scaling 1:1 with map zoom makes routes balloon quickly.
+                // A 0.18 exponent keeps the corridor readable without dominating tiles.
+                const zoomDelta = currentZoom - baseZoom;
+                const scale = Math.pow(2, zoomDelta * 0.18);
+                const weight = Math.max(2.0, Math.min(5.0, baseWeight * scale * 0.62));
                 line.setStyle({ weight });
             });
         }
@@ -4601,6 +4630,8 @@
         }
 
         function stopNavigation(completed = false, keepPendingFinal = false) {
+            // Ending a trip must silence both queued and currently speaking guidance.
+            cancelNavigationSpeech();
             stopSimulationDemo();
             state.isNavigating = false;
             state.navFreePan = false;
