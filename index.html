@@ -2455,7 +2455,13 @@
                         requestAnimationFrame(() => {
                             requestAnimationFrame(() => {
                                 if (!state.map) return;
+                                // Recompute the viewport and redraw Canvas routes only
+                                // after Leaflet has committed the final zoom transform.
                                 state.map.invalidateSize({ animate: false, pan: false });
+                                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
+                                (state.altRouteLines || []).forEach(line => {
+                                    if (line && line.redraw) line.redraw();
+                                });
                             });
                         });
                     }
@@ -4506,10 +4512,12 @@
             state.manualMapRotationDeg = 0;
             state.navFrozenMapRotationDeg = null;
             state._rotateGesture = null;
-            // Keep Leaflet pinch zoom enabled during navigation. The custom
-            // two-finger handler below continues to track Manual Rotate, while
-            // Leaflet handles the pinch scale on the same map coordinate system.
-            if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
+            // Navigation owns the complete two-finger gesture pipeline.
+            // Disable Leaflet's native pinch handler here: it was competing with
+            // our deferred pinch handler and applying a second transform to the
+            // tile pane while Canvas route geometry stayed in Leaflet's settled
+            // coordinate space. This caused temporary clipping and route drift.
+            if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
             // Navigation uses our rotation-aware one-finger pan handler instead of
             // Leaflet's screen-axis drag handler (which is misaligned under CSS rotation).
             if (state.map && state.map.dragging) state.map.dragging.disable();
