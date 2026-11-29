@@ -2428,12 +2428,20 @@
                         const maxZoom = state.map.getMaxZoom();
                         g.targetZoom = Math.max(minZoom, Math.min(maxZoom,
                             g.startZoom + Math.log2(distance / Math.max(1, g.startDistance))));
-                        // Keep zoom changes pending while fingers move. Repeated
-                        // setZoom() calls force Leaflet to rebuild/update the raster
-                        // tile grid during the gesture, which can flash or blank tiles
-                        // in mobile browsers. Commit one zoom at touchend instead.
-                        // The map center stays fixed, so this remains zoom-only.
+                        // Zoom around the map's fixed center only. Do not use the
+                        // fingers' midpoint as an anchor: setZoomAround would also
+                        // move the geographic center, making a two-finger gesture
+                        // behave like zoom + pan. Apply at most once per frame for
+                        // a smoother, continuous pinch response.
                         state._pendingPinchZoom = g.targetZoom;
+                        if (!state._pinchZoomFrame) {
+                            state._pinchZoomFrame = requestAnimationFrame(() => {
+                                state._pinchZoomFrame = null;
+                                if (!state.isNavigating || !state.map || !state._rotateGesture || state._rotateGesture.mode !== 'zoom') return;
+                                const z = state._pendingPinchZoom;
+                                if (Number.isFinite(z)) state.map.setZoom(z, { animate: false });
+                            });
+                        }
                     } else if (g.mode === 'rotate') {
                         state.manualMapRotationDeg = g.startOffset + wrapped;
                         if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) {
@@ -2480,6 +2488,10 @@
                     const targetZoom = completedGesture.targetZoom;
                     // Flush the last pinch value at the map center; never shift the
                     // map center to follow the moving midpoint between the fingers.
+                    if (state._pinchZoomFrame) {
+                        cancelAnimationFrame(state._pinchZoomFrame);
+                        state._pinchZoomFrame = null;
+                    }
                     if (Number.isFinite(targetZoom)) state.map.setZoom(targetZoom, { animate: false });
                     requestAnimationFrame(() => {
                         requestAnimationFrame(() => {
