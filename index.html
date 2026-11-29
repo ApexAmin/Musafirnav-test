@@ -2269,26 +2269,19 @@
                 // additional tile margin around that larger viewport so quick
                 // zooms and rotation do not expose empty tile edges.
                 keepBuffer: 12,
-                // Keep requesting visible tiles while the zoom level changes,
-                // both during ordinary pinch zoom and navigation pinch zoom.
-                // Waiting for idle leaves blank/uncovered areas until fingers lift.
-                updateWhenZooming: true,
-                updateWhenIdle: false,
-                // Throttle tile-grid refreshes during continuous pinch zoom to
-                // reduce flashing while still requesting coverage before release.
-                updateInterval: 500,
+                // Avoid rebuilding the raster tile grid on every intermediate
+                // pinch frame. Keep the generous buffer ready, then refresh the
+                // visible grid once the gesture settles to reduce tile flashing.
+                updateWhenZooming: false,
+                updateWhenIdle: true,
+                updateInterval: 200,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
-            // Leaflet keeps SVG stroke widths in CSS pixels by default. Scale
-            // route strokes with the map zoom so the route corridor remains
-            // visually proportional to the map instead of looking detached.
-            state.map.on('zoom', () => {
-                updateRoutePolylineWeights();
-            });
+            // Keep route strokes at a stable screen width while zooming.
+            // Only redraw after the zoom settles; changing stroke weight on every
+            // intermediate zoom frame caused the route to appear to thin suddenly.
             state.map.on('zoomend', () => {
-                updateRoutePolylineWeights();
-                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
                 (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
             });
             state.map.on('moveend', () => {
@@ -4201,20 +4194,16 @@
         function updateRoutePolylineWeights() {
             if (!state.map) return;
             const lines = [state.routeLine, ...(state.altRouteLines || [])];
-            const currentZoom = state.map.getZoom();
             lines.forEach(line => {
                 if (!line || !line.setStyle) return;
+                // A fixed CSS-pixel width keeps the active route visually stable
+                // across zoom levels. Alternate routes remain slightly thinner.
                 const baseWeight = Number.isFinite(line._musafirBaseWeight)
                     ? line._musafirBaseWeight : 5;
-                const baseZoom = Number.isFinite(line._musafirBaseZoom)
-                    ? line._musafirBaseZoom : 15;
-                // Use a restrained zoom response: Leaflet stroke widths are CSS
-                // pixels, so scaling 1:1 with map zoom makes routes balloon quickly.
-                // A 0.18 exponent keeps the corridor readable without dominating tiles.
-                const zoomDelta = currentZoom - baseZoom;
-                const scale = Math.pow(2, zoomDelta * 0.18);
-                const weight = Math.max(2.0, Math.min(5.0, baseWeight * scale * 0.62));
-                line.setStyle({ weight });
+                const weight = baseWeight >= 5 ? 4.2 : 3.2;
+                if (Math.abs((line.options && line.options.weight || 0) - weight) > 0.01) {
+                    line.setStyle({ weight });
+                }
             });
         }
 
