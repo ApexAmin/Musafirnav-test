@@ -2367,6 +2367,9 @@
                             startDistance: Math.hypot(dx, dy),
                             startZoom: state.map ? state.map.getZoom() : 17,
                             targetZoom: state.map ? state.map.getZoom() : 17,
+                            // Two-finger pinch is zoom-only: remember the geographic
+                            // center so midpoint drift cannot leave the route displaced.
+                            startMapCenter: state.map ? state.map.getCenter() : null,
                             startOffset: state.manualMapRotationDeg,
                             startFrozenRotation: Number.isFinite(state.navFrozenMapRotationDeg)
                                 ? state.navFrozenMapRotationDeg
@@ -2415,10 +2418,16 @@
                     // could let a small twist claim the gesture before pinch began.
                     // Once selected, keep the gesture mode until the fingers lift.
                     if (!g.mode) {
-                        if (scaleChange >= 0.04 && scaleChange >= rotationChange / 150) {
-                            g.mode = 'zoom';
-                        } else if (rotationChange >= 7 && scaleChange < 0.035) {
+                        // Give deliberate twisting a little more tolerance for
+                        // natural finger-spacing changes, while requiring a clearer
+                        // distance change before assigning a gesture to zoom.
+                        if (rotationChange >= 5 && scaleChange < 0.075 && rotationChange > scaleChange * 180) {
                             g.mode = 'rotate';
+                            // Cancel Leaflet's already-started native pinch handler;
+                            // it must not commit a zoom when this gesture ends.
+                            if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
+                        } else if (scaleChange >= 0.075) {
+                            g.mode = 'zoom';
                         }
                     }
 
@@ -2474,12 +2483,22 @@
                 state._navTouchPan = null;
                 const completedGesture = state._rotateGesture;
                 state._rotateGesture = null;
-                if (completedGesture && completedGesture.mode === 'zoom' && state.map) {
-                    // Leaflet has already committed its native pinch zoom and fired
-                    // zoomend. Wait for its tile refresh, then only validate layout;
-                    // never issue a second setZoom/invalidate cycle here.
+                if (completedGesture && state.map) {
                     requestAnimationFrame(() => {
                         if (!state.map) return;
+                        if (completedGesture.mode === 'zoom' && completedGesture.startMapCenter) {
+                            // Keep pinch zoom from becoming an accidental pan. Restore
+                            // the original geographic center after Leaflet commits zoom.
+                            state.map.setView(completedGesture.startMapCenter, state.map.getZoom(), {
+                                animate: false,
+                                reset: false
+                            });
+                        }
+                        // Rotation disables native touchZoom at mode selection so
+                        // Leaflet cannot finish a hidden pinch when fingers lift.
+                        if (state.map.touchZoom && !state.map.touchZoom.enabled()) {
+                            state.map.touchZoom.enable();
+                        }
                         state.map.invalidateSize({ animate: false, pan: false });
                     });
                 }
