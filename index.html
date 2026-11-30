@@ -2277,10 +2277,18 @@
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
-            // Keep route strokes at a stable screen width while zooming.
-            // Only redraw after the zoom settles; changing stroke weight on every
-            // intermediate zoom frame caused the route to appear to thin suddenly.
+            // Keep Canvas route geometry synchronized during native pinch zoom.
+            // Canvas does not receive the same live CSS scale transform as raster
+            // tiles, so redraw the route on intermediate zoom frames as well as
+            // after the gesture settles. Keep the stroke weight unchanged here.
+            state.map.on('zoom', () => {
+                if (state._pinchZoomActive) {
+                    if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
+                    (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
+                }
+            });
             state.map.on('zoomend', () => {
+                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
                 (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
             });
             state.map.on('moveend', () => {
@@ -2314,7 +2322,9 @@
             }); // Add to map only after a real GPS fix is received.
 
             state.map.on('dragstart', () => {
-                if (state.isNavigating) enableNavFreePan(true);
+                // Leaflet can emit dragstart during a two-finger pinch when the
+                // pinch midpoint shifts. That must never enable navigation free-pan.
+                if (state.isNavigating && !state._pinchZoomActive) enableNavFreePan(true);
             });
             state.map.on('zoomstart', () => {
                 // A two-finger pinch is a zoom-only gesture. Do not switch to
@@ -2355,6 +2365,7 @@
                         // owns pinch zoom exclusively; keep the geographic center
                         // fixed so midpoint drift cannot pan the route away.
                         const center = state.map ? state.map.getCenter() : null;
+                        state._navTouchPan = null;
                         state._pinchZoomActive = true;
                         state._rotateGesture = { mode: 'zoom', startMapCenter: center };
                     }
