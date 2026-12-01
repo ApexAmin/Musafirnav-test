@@ -522,6 +522,12 @@
         </div>
     </div>
 
+    <!-- Explicit zoom controls: zoom is button-driven and never shares the pan gesture. -->
+    <div id="mapZoomControls" class="fixed right-3 bottom-36 z-30 flex flex-col gap-2 pointer-events-auto" aria-label="Map zoom controls">
+        <button type="button" onclick="changeMapZoom(1)" aria-label="Zoom in" class="w-11 h-11 rounded-xl glass-panel shadow-lg text-xl font-bold text-slate-800 dark:text-white active:scale-95">+</button>
+        <button type="button" onclick="changeMapZoom(-1)" aria-label="Zoom out" class="w-11 h-11 rounded-xl glass-panel shadow-lg text-xl font-bold text-slate-800 dark:text-white active:scale-95">−</button>
+    </div>
+
     <!-- Fixed Upright Arrow Overlay During Active Navigation (Locked Follow Mode Only) -->
     <div id="navCenterArrowOverlay" aria-hidden="true">
         <div class="user-gps-beacon">
@@ -2232,6 +2238,15 @@
             }
         }
 
+        function changeMapZoom(direction) {
+            if (!state.map || !Number.isFinite(direction)) return;
+            if (state.isNavigating) enableNavFreePan(true);
+            runProgrammaticMapMove(() => {
+                if (direction > 0) state.map.zoomIn(1, { animate: false });
+                else state.map.zoomOut(1, { animate: false });
+            });
+        }
+
         function initMap() {
             state.map = L.map('map', {
                 zoomControl: false,
@@ -2249,13 +2264,16 @@
                 preferCanvas: true,
                 // Let Leaflet own the synchronized transforms for tile and SVG panes.
                 // CSS must not promote only one pane to an independent transform layer.
-                // Navigation pinch uses Leaflet's native continuous touch transform;
-                // tile refresh is deferred until the gesture settles.
+                // Custom navigation pinch applies one settled zoom at gesture end.
+                // Disable the intermediate animated pane transform, which can
+                // leave raster tiles visually blank in mobile WebViews.
                 zoomAnimation: false,
                 markerZoomAnimation: false,
                 fadeAnimation: false,
                 zoomAnimationThreshold: 4
             }).setView([state.userLat, state.userLng], 15);
+            // Use explicit +/- buttons for zoom in every mode; keep finger gestures for pan only.
+            if (state.map.touchZoom) state.map.touchZoom.disable();
 
             // A single dedicated Canvas renderer keeps active and alternate route
             // polylines in the same Leaflet overlay coordinate space as the map.
@@ -2268,26 +2286,19 @@
                 // additional tile margin around that larger viewport so quick
                 // zooms and rotation do not expose empty tile edges.
                 keepBuffer: 12,
-                // Refresh tiles during pinch so newly exposed map areas are not
-                // left blank until the fingers are released.
-                updateWhenZooming: true,
+                // Avoid rebuilding the raster tile grid on every intermediate
+                // pinch frame. Keep the generous buffer ready, then refresh the
+                // visible grid once the gesture settles to reduce tile flashing.
+                updateWhenZooming: false,
                 updateWhenIdle: true,
                 updateInterval: 200,
                 attribution: '&copy; OpenStreetMap contributors'
             }).addTo(state.map);
 
-            // Keep Canvas route geometry synchronized during native pinch zoom.
-            // Canvas does not receive the same live CSS scale transform as raster
-            // tiles, so redraw the route on intermediate zoom frames as well as
-            // after the gesture settles. Keep the stroke weight unchanged here.
-            state.map.on('zoom', () => {
-                if (state._pinchZoomActive) {
-                    if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
-                    (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
-                }
-            });
+            // Keep route strokes at a stable screen width while zooming.
+            // Only redraw after the zoom settles; changing stroke weight on every
+            // intermediate zoom frame caused the route to appear to thin suddenly.
             state.map.on('zoomend', () => {
-                if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
                 (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
             });
             state.map.on('moveend', () => {
@@ -2321,15 +2332,10 @@
             }); // Add to map only after a real GPS fix is received.
 
             state.map.on('dragstart', () => {
-                // Leaflet can emit dragstart during a two-finger pinch when the
-                // pinch midpoint shifts. That must never enable navigation free-pan.
-                if (state.isNavigating && !state._pinchZoomActive) enableNavFreePan(true);
+                if (state.isNavigating) enableNavFreePan(true);
             });
             state.map.on('zoomstart', () => {
-                // A two-finger pinch is a zoom-only gesture. Do not switch to
-                // navigation free-pan mode just because the native zoom starts.
-                // One-finger drag still explicitly enables free-pan below.
-                if (state.isNavigating && state._userGestureActive && !state._pinchZoomActive) {
+                if (state.isNavigating && state._userGestureActive) {
                     enableNavFreePan(true);
                 }
             });
@@ -2359,30 +2365,11 @@
                 if (e.touches.length >= 2) {
                     cancelHold();
                     startPt = null;
-                    if (state.isNavigating && state.map) {
-                        // Navigation pinch is handled here rather than by Leaflet's
-                        // native touchZoom. Lock the initial midpoint so a changing
-                        // finger midpoint cannot pan the map or pull the route away.
-                        const a = e.touches[0];
-                        const b = e.touches[1];
-                        const rect = mapContainer.getBoundingClientRect();
-                        const mid = L.point(((a.clientX + b.clientX) / 2) - rect.left,
-                                            ((a.clientY + b.clientY) / 2) - rect.top);
-                        const distance = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
-                        state._navTouchPan = null;
-                        state._pinchZoomActive = true;
-                        state._rotateGesture = null;
-                        state._pinchGesture = {
-                            startDistance: distance,
-                            startZoom: state.map.getZoom(),
-                            anchorPoint: mid
-                        };
-                        if (state.map.touchZoom) state.map.touchZoom.disable();
-                        e.preventDefault();
-                    }
+                    state._navTouchPan = null;
+                    state._rotateGesture = { mode: 'blocked' };
+                    e.preventDefault();
                     return;
                 }
-                state._pinchZoomActive = false;
                 const touch = e.touches[0];
                 startPt = { x: touch.clientX, y: touch.clientY };
                 if (state.isNavigating) {
@@ -2400,22 +2387,11 @@
             }, { passive: false, capture: true });
 
             mapContainer.addEventListener('touchmove', (e) => {
-                // Do not interpret two-finger motion as rotation or custom pan.
-                // Leaflet's native touchZoom is the only owner of this gesture.
-                if (state.isNavigating && state._pinchZoomActive && e.touches.length >= 2) {
+                // Two-finger gestures are intentionally not interpreted as either
+                // zoom or rotation. Use the dedicated +/- controls to zoom.
+                if (e.touches.length >= 2) {
+                    if (state.isNavigating) e.preventDefault();
                     cancelHold();
-                    e.preventDefault();
-                    const a = e.touches[0];
-                    const b = e.touches[1];
-                    const gesture = state._pinchGesture;
-                    if (gesture && state.map) {
-                        const distance = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
-                        const scale = distance / gesture.startDistance;
-                        const targetZoom = gesture.startZoom + Math.log2(scale);
-                        // Fixed screen anchor prevents midpoint movement from
-                        // becoming an unintended pan during the zoom gesture.
-                        state.map.setZoomAround(gesture.anchorPoint, targetZoom, { animate: false });
-                    }
                     return;
                 }
                 if (state.isNavigating && state._navTouchPan && e.touches.length === 1) {
@@ -2425,8 +2401,7 @@
                     const dy = touch.clientY - state._navTouchPan.y;
                     state._navTouchPan = { x: touch.clientX, y: touch.clientY };
                     const currentMapRotation = state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)
-                        ? state.navFrozenMapRotationDeg
-                        : (-state.renderHeading + state.manualMapRotationDeg);
+                        ? state.navFrozenMapRotationDeg : -state.renderHeading;
                     const mapRotation = currentMapRotation * Math.PI / 180;
                     const localX = Math.cos(mapRotation) * dx + Math.sin(mapRotation) * dy;
                     const localY = -Math.sin(mapRotation) * dx + Math.cos(mapRotation) * dy;
@@ -2448,19 +2423,6 @@
                 startPt = null;
                 state._navTouchPan = null;
                 state._rotateGesture = null;
-                state._pinchGesture = null;
-                state._pinchZoomActive = false;
-                if (state.isNavigating && state.map && state.map.touchZoom) {
-                    // Restore native pinch only after the custom navigation gesture ends.
-                    state.map.touchZoom.enable();
-                }
-                if (state.map) {
-                    requestAnimationFrame(() => {
-                        if (!state.map) return;
-                        if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
-                        (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
-                    });
-                }
                 setTimeout(() => { state._userGestureActive = false; }, 160);
             };
             mapContainer.addEventListener('touchend', finishTouchGesture, { passive: true, capture: true });
@@ -4509,8 +4471,11 @@
             if (state._pinchZoomFrame) cancelAnimationFrame(state._pinchZoomFrame);
             state._pinchZoomFrame = null;
             state._pendingPinchZoom = null;
-            // Navigation uses the fixed-anchor custom pinch handler; disable
-            // Leaflet native touchZoom to prevent competing midpoint/pan handling.
+            // Navigation owns the complete two-finger gesture pipeline.
+            // Disable Leaflet's native pinch handler here: it was competing with
+            // our deferred pinch handler and applying a second transform to the
+            // tile pane while Canvas route geometry stayed in Leaflet's settled
+            // coordinate space. This caused temporary clipping and route drift.
             if (state.map && state.map.touchZoom) state.map.touchZoom.disable();
             // Navigation uses our rotation-aware one-finger pan handler instead of
             // Leaflet's screen-axis drag handler (which is misaligned under CSS rotation).
@@ -4586,7 +4551,7 @@
             state._pendingPinchZoom = null;
             state.manualMapRotationDeg = 0;
             state.navFrozenMapRotationDeg = null;
-            if (state.map && state.map.touchZoom) state.map.touchZoom.enable();
+            // Touch zoom remains disabled; zoom is handled by the dedicated +/- controls.
             if (state.map && state.map.dragging) state.map.dragging.enable();
             state.offRouteStrikes = 0;
             state.lastRouteProgressMeters = 0;
