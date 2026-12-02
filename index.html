@@ -512,6 +512,57 @@
             border-radius: 9999px;
         }
     </style>
+
+    <style>
+      .settings-category{min-height:54px;padding:9px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.045);color:#d1d5db;display:flex;align-items:center;gap:8px;text-align:left;font-size:11px;font-weight:800;line-height:1.25;transition:background .16s,border-color .16s}
+      .settings-category i{width:17px;flex:0 0 17px;text-align:center;color:#fbbf24;font-size:13px}
+      .settings-category.active{background:rgba(16,185,129,.16);border-color:rgba(52,211,153,.65);color:#fff;box-shadow:inset 0 0 0 1px rgba(52,211,153,.12)}
+      .settings-category.active i{color:#6ee7b7}
+      .settings-section-title{display:flex;align-items:center;gap:9px;padding:2px 3px 5px;color:#fbbf24;font-size:12px;font-weight:900;letter-spacing:.02em}
+      .settings-section-title i{width:18px;text-align:center}
+      .settings-icon{width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 36px;font-size:13px}
+      .settings-value-btn{padding:8px 11px;border-radius:11px;background:rgba(16,185,129,.17);border:1px solid rgba(52,211,153,.4);color:#d1fae5;font-size:11px;font-weight:900;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+      .settings-value-btn.active{background:rgba(16,185,129,.28);border-color:rgba(52,211,153,.8);box-shadow:inset 0 0 0 1px rgba(52,211,153,.18)}
+      html:not(.dark) #settingsModal .settings-value-btn.active{background:#d1fae5;border-color:#6ee7b7;color:#065f46}
+      .settings-note{padding:13px;border:1px solid rgba(255,255,255,.12);border-radius:15px;background:rgba(255,255,255,.045);color:#cbd5e1;font-size:11px;line-height:1.55}
+
+      /* Phase 4-C1: readable Settings palette in Light Mode */
+      html:not(.dark) #settingsModal .glass-panel,
+      html:not(.dark) #settingsModal .glass-card { color:#0f172a; }
+      html:not(.dark) #settingsModal .text-white,
+      html:not(.dark) #settingsModal .text-slate-100,
+      html:not(.dark) #settingsModal .text-slate-200,
+      html:not(.dark) #settingsModal .text-slate-300,
+      html:not(.dark) #settingsModal .text-slate-400 { color:#1e293b !important; }
+      html:not(.dark) #settingsModal .text-emerald-100,
+      html:not(.dark) #settingsModal .text-emerald-200,
+      html:not(.dark) #settingsModal .text-emerald-200\/70,
+      html:not(.dark) #settingsModal .text-emerald-300 { color:#065f46 !important; }
+      html:not(.dark) #settingsModal .text-amber-300,
+      html:not(.dark) #settingsModal .text-amber-400 { color:#92400e !important; }
+      html:not(.dark) #settingsModal .settings-category { color:#334155; background:rgba(15,23,42,.045); border-color:rgba(15,23,42,.16); }
+      html:not(.dark) #settingsModal .settings-category i { color:#92400e; }
+      /* Light Mode: selected category uses a lighter, brighter mint highlight */
+      html:not(.dark) #settingsModal .settings-category.active {
+        color:#065f46 !important;
+        background:linear-gradient(135deg, #ecfdf5, #d1fae5) !important;
+        border:1.5px solid #a7f3d0 !important;
+        box-shadow:inset 0 0 0 1px rgba(110,231,183,.22), 0 1px 5px rgba(16,185,129,.08) !important;
+      }
+      html:not(.dark) #settingsModal .settings-category.active i { color:#10b981 !important; }
+      html:not(.dark) #settingsModal .settings-category:focus-visible {
+        outline:2px solid #047857;
+        outline-offset:2px;
+      }
+      html:not(.dark) #settingsModal .settings-section-title { color:#92400e; }
+      html:not(.dark) #settingsModal .settings-note { color:#334155; background:rgba(15,23,42,.045); border-color:rgba(15,23,42,.14); }
+      html:not(.dark) #settingsModal .settings-value-btn { color:#064e3b; background:rgba(16,185,129,.13); border-color:rgba(5,150,105,.38); }
+      html:not(.dark) #settingsModal .settings-icon { filter:saturate(.9); }
+      html:not(.dark) #settingsModal .border-white\/15,
+      html:not(.dark) #settingsModal .divide-white\/10 { border-color:rgba(15,23,42,.13) !important; }
+      html:not(.dark) #settingsModal .bg-white\/5,
+      html:not(.dark) #settingsModal .bg-white\/10 { background-color:rgba(15,23,42,.045) !important; }
+    </style>
 </head>
 <body class="bg-slate-900 text-slate-900">
 
@@ -999,126 +1050,96 @@
         </div>
     </div>
 
-    <!-- SETTINGS MODAL -->
-    <div id="settingsModal" class="hidden fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
-        <div class="glass-panel w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl p-4 sm:p-5 shadow-2xl">
+    <!-- SETTINGS MODAL - PHASE 4 DESIGN -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3">
+        <div class="glass-panel w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl p-3.5 sm:p-5 shadow-2xl">
             <div class="flex items-center justify-between pb-3 border-b border-white/15">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                        <i class="fa-solid fa-sliders text-sm"></i>
-                    </div>
-                    <h3 data-i18n="modal_settings_title" class="text-base font-black text-white">MusafirNav Settings</h3>
+                    <div class="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400"><i class="fa-solid fa-sliders text-sm"></i></div>
+                    <div><h3 class="text-base font-black text-white">MusafirNav Settings</h3><p class="text-[10px] text-slate-300" id="settingsSubtitle">Configure your navigation experience</p></div>
                 </div>
-                <button onclick="closeModal('settingsModal')" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:scale-105 active:scale-95 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
+                <button onclick="closeModal('settingsModal')" aria-label="Close settings" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:scale-105 active:scale-95 transition"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
-            <div class="mt-4 space-y-4">
-                <div>
-                    <div data-i18n="set_group_display" class="text-[10px] font-black uppercase tracking-wider text-amber-400 px-1 mb-2">
-                        Display & Language
-                    </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3" id="settingsCategoryGrid">
+                <button type="button" data-settings-category="general" onclick="setSettingsCategory('general')" class="settings-category active"><i class="fa-solid fa-sliders"></i><span data-settings-label="general">General</span></button>
+                <button type="button" data-settings-category="navigation" onclick="setSettingsCategory('navigation')" class="settings-category"><i class="fa-solid fa-route"></i><span data-settings-label="navigation">Navigation</span></button>
+                <button type="button" data-settings-category="voice" onclick="setSettingsCategory('voice')" class="settings-category"><i class="fa-solid fa-volume-high"></i><span data-settings-label="voice">Voice & Audio</span></button>
+                <button type="button" data-settings-category="prayer" onclick="setSettingsCategory('prayer')" class="settings-category"><i class="fa-solid fa-mosque"></i><span data-settings-label="prayer">Prayer & Musafir</span></button>
+                <button type="button" data-settings-category="map" onclick="setSettingsCategory('map')" class="settings-category"><i class="fa-solid fa-map-location-dot"></i><span data-settings-label="map">Map & Location</span></button>
+                <button type="button" data-settings-category="performance" onclick="setSettingsCategory('performance')" class="settings-category"><i class="fa-solid fa-battery-half"></i><span data-settings-label="performance">Performance & Battery</span></button>
+                <button type="button" data-settings-category="notifications" onclick="setSettingsCategory('notifications')" class="settings-category"><i class="fa-solid fa-bell"></i><span data-settings-label="notifications">Notifications</span></button>
+                <button type="button" data-settings-category="privacy" onclick="setSettingsCategory('privacy')" class="settings-category"><i class="fa-solid fa-shield-halved"></i><span data-settings-label="privacy">Privacy</span></button>
+                <button type="button" data-settings-category="diagnostics" onclick="setSettingsCategory('diagnostics')" class="settings-category"><i class="fa-solid fa-stethoscope"></i><span data-settings-label="diagnostics">Diagnostics</span></button>
+                <button type="button" data-settings-category="about" onclick="setSettingsCategory('about')" class="settings-category"><i class="fa-solid fa-circle-info"></i><span data-settings-label="about">About</span></button>
+            </div>
+
+            <div class="mt-3 space-y-3" id="settingsCategoryContent">
+                <section data-settings-panel="general" class="settings-panel space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-sliders"></i><span data-settings-label="general">General</span></div>
                     <div class="glass-card rounded-2xl divide-y divide-white/10 overflow-hidden">
-                        <div class="p-3 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-palette text-indigo-400 text-xs"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <div data-i18n="set_theme_title" class="text-xs font-extrabold text-white truncate">Appearance Theme</div>
-                                    <div data-i18n="set_theme_sub" class="text-[11px] text-emerald-200/70 truncate">Switch between Dark Mode, Light Mode & Auto</div>
-                                </div>
-                            </div>
-                            <button onclick="toggleThemeMode()" id="settingsThemeBtn" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-extrabold text-emerald-800 flex items-center gap-1.5 shrink-0 active:scale-95 transition">
-                                <i id="settingsThemeIcon" class="fa-solid fa-moon"></i>
-                                <span id="settingsThemeLabel">Dark Mode</span>
-                            </button>
-                        </div>
+                        <div class="p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-indigo-500/15 text-indigo-300"><i class="fa-solid fa-palette"></i></div><div class="min-w-0"><div data-i18n="set_theme_title" class="text-xs font-extrabold text-white">Appearance Theme</div><div data-i18n="set_theme_sub" class="text-[11px] text-emerald-200/70">Switch between Dark Mode, Light Mode & Auto</div></div></div><button onclick="toggleThemeMode()" id="settingsThemeBtn" class="settings-value-btn"><i id="settingsThemeIcon" class="fa-solid fa-moon"></i><span id="settingsThemeLabel">Dark Mode</span></button></div>
+                        <div class="p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-amber-500/15 text-amber-300"><i class="fa-solid fa-language"></i></div><div class="min-w-0"><div data-i18n="set_lang_title" class="text-xs font-extrabold text-white">Interface Language</div><div data-i18n="set_lang_sub" class="text-[11px] text-emerald-200/70">English / Bahasa Melayu</div></div></div><button onclick="toggleLanguage()" id="settingsLangBtn" class="settings-value-btn">English</button></div>
+                    </div>
+                </section>
 
-                        <div class="p-3 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-language text-amber-400 text-xs"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <div data-i18n="set_lang_title" class="text-xs font-extrabold text-white truncate">Interface Language</div>
-                                    <div data-i18n="set_lang_sub" class="text-[11px] text-emerald-200/70 truncate">English / Bahasa Melayu</div>
-                                </div>
-                            </div>
-                            <button onclick="toggleLanguage()" id="settingsLangBtn" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-extrabold text-amber-800 shrink-0 active:scale-95 transition">
-                                English
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <section data-settings-panel="navigation" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-route"></i><span data-settings-label="navigation">Navigation</span></div>
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-emerald-500/15 text-emerald-300"><i class="fa-solid fa-gauge-high"></i></div><div><div data-i18n="set_speed_title" class="text-xs font-extrabold text-white">Speed Unit</div><div data-i18n="set_speed_sub" class="text-[11px] text-emerald-200/70">Kilometers or Miles per hour</div></div></div><button onclick="toggleSpeedUnit()" id="settingsSpeedUnitBtn" class="settings-value-btn">KM/H</button></div>
+                    <p class="settings-note" data-settings-note="navigation">Other navigation preferences will be added after their controls are verified.</p>
+                </section>
 
-                <div>
-                    <div data-i18n="set_group_nav" class="text-[10px] font-black uppercase tracking-wider text-emerald-400 px-1 mb-2">
-                        Navigation & Voice
-                    </div>
-                    <div class="glass-card rounded-2xl divide-y divide-white/10 overflow-hidden">
-                        <div class="p-3 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-gauge-high text-emerald-400 text-xs"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <div data-i18n="set_speed_title" class="text-xs font-extrabold text-white truncate">Speed Unit</div>
-                                    <div data-i18n="set_speed_sub" class="text-[11px] text-emerald-200/70 truncate">Kilometers or Miles per hour</div>
-                                </div>
-                            </div>
-                            <button onclick="toggleSpeedUnit()" id="settingsSpeedUnitBtn" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-extrabold text-amber-800 shrink-0 active:scale-95 transition">
-                                KM/H
-                            </button>
-                        </div>
+                <section data-settings-panel="voice" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-volume-high"></i><span data-settings-label="voice">Voice & Audio</span></div>
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-sky-500/15 text-sky-300"><i class="fa-solid fa-microphone-lines"></i></div><div><div data-i18n="set_voice_title" class="text-xs font-extrabold text-white">Voice Guidance (TTS)</div><div data-i18n="set_voice_sub" class="text-[11px] text-emerald-200/70">Spoken turn-by-turn alerts (English)</div></div></div><button onclick="toggleVoiceGuidance()" id="settingsVoiceBtn" class="settings-value-btn">ON</button></div>
+                    <p class="settings-note" data-settings-note="voice">Audio test and diagnostics will be connected in a later implementation step.</p>
+                </section>
 
-                        <div class="p-3 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-microphone-lines text-sky-400 text-xs"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <div data-i18n="set_voice_title" class="text-xs font-extrabold text-white truncate">Voice Guidance (TTS)</div>
-                                    <div data-i18n="set_voice_sub" class="text-[11px] text-emerald-200/70 truncate">Spoken turn-by-turn alerts (English)</div>
-                                </div>
-                            </div>
-                            <button onclick="toggleVoiceGuidance()" id="settingsVoiceBtn" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-extrabold text-amber-800 shrink-0 active:scale-95 transition">
-                                ON
-                            </button>
-                        </div>
+                <section data-settings-panel="prayer" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-mosque"></i><span data-settings-label="prayer">Prayer & Musafir</span></div>
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="prayerAlertsTitle">Prayer-time alerts</div><div class="text-[11px] text-slate-500" data-feature-text="prayerAlertsSub">Show reminders when prayer time is near and when it begins</div></div><button id="settingsPrayerAlertsBtn" type="button" onclick="togglePrayerAlerts()" class="settings-value-btn">ON</button></div>
+                    <div class="glass-card rounded-2xl p-3"><div class="text-xs font-extrabold mb-2" data-feature-text="jamakPairTitle">Jamak / Qasar reference</div><div class="grid grid-cols-2 gap-2"><button id="settingsJamakZA" type="button" onclick="switchJamakQasarTab('zohor_asar')" class="settings-value-btn justify-center">Zohor / Asar</button><button id="settingsJamakMI" type="button" onclick="switchJamakQasarTab('maghrib_isyak')" class="settings-value-btn justify-center">Maghrib / Isyak</button></div><p class="text-[10px] text-slate-500 mt-2" data-feature-text="jamakPairSub">Selects the matching pair in the existing Jamak & Qasar panel.</p></div>
+                </section>
+                <section data-settings-panel="map" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-map-location-dot"></i><span data-settings-label="map">Map & Location</span></div>
+                    <div class="glass-card rounded-2xl p-3 space-y-2"><div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold" data-feature-text="gpsCurrentLabel">GPS status</span><span id="settingsMapGpsStatus" class="text-[11px] font-black">Waiting</span></div><div id="settingsMapGpsDetail" class="text-[11px] text-slate-500">GPS status will appear here.</div><button type="button" onclick="recenterMap()" class="settings-value-btn w-full justify-center"><i class="fa-solid fa-crosshairs"></i><span data-feature-text="recenterLabel">Recenter map to my location</span></button></div>
+                    <div class="settings-note" data-feature-text="osmMapNote">Map tiles: OpenStreetMap. Routing and nearby search use their configured open data services.</div>
+                </section>
+                <section data-settings-panel="performance" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-battery-half"></i><span data-settings-label="performance">Performance & Battery</span></div>
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="performanceModeTitle">Animation mode</div><div id="settingsPerformanceDescription" class="text-[11px] text-slate-500">Balanced</div></div><button id="settingsPerformanceBtn" type="button" onclick="togglePerformanceMode()" class="settings-value-btn">Balanced</button></div>
+                    <div class="settings-note" data-feature-text="performanceNote">Battery Saver reduces idle map animation refreshes only. Active navigation keeps its existing smooth update rate; GPS sampling is unchanged.</div>
+                </section>
+                <section data-settings-panel="notifications" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-bell"></i><span data-settings-label="notifications">Notifications</span></div>
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="fiveMinTitle">5-minute prayer reminder</div><div class="text-[11px] text-slate-500" data-feature-text="fiveMinSub">Show an alert about five minutes before prayer time</div></div><button id="settingsFiveMinBtn" type="button" onclick="toggleFiveMinutePrayerAlert()" class="settings-value-btn">ON</button></div>
+                    <div class="settings-note" data-feature-text="notificationNote">These are in-app reminders. Delivery while the app is closed depends on Android/WebView notification support and is not guaranteed by this HTML setting.</div>
+                </section>
+                <section data-settings-panel="privacy" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-shield-halved"></i><span data-settings-label="privacy">Privacy</span></div>
+                    <div class="settings-note" data-feature-text="privacyNote">MusafirNav uses device location for the map, navigation and nearby-place searches. Requests to routing, search and prayer-data providers may include location coordinates. Theme, language, speed unit, reminder preferences and favourites are stored locally in this browser or app storage.</div>
+                </section>
+                <section data-settings-panel="diagnostics" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-stethoscope"></i><span data-settings-label="diagnostics">Diagnostics</span></div>
+                    <div class="glass-card rounded-2xl p-3 space-y-2">
+                        <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold">GPS / Location</span><span id="diagGpsStatus" class="text-[11px] font-black">Checking…</span></div>
+                        <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold">Voice engine</span><span id="diagVoiceStatus" class="text-[11px] font-black">Checking…</span></div>
+                        <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold">OpenStreetMap tiles</span><span id="diagOsmStatus" class="text-[11px] font-black">Checking…</span></div>
+                        <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold">Prayer data</span><span id="diagPrayerStatus" class="text-[11px] font-black">Checking…</span></div>
+                        <div id="diagGpsDetail" class="settings-note">GPS detail will appear here.</div>
+                        <button type="button" onclick="refreshSettingsDiagnostics()" class="settings-value-btn w-full justify-center"><i class="fa-solid fa-rotate"></i><span>Refresh diagnostics</span></button>
                     </div>
-                </div>
-
-                <!-- PWA Install & Developer Credits Card -->
-                <div class="glass-card rounded-2xl p-3.5 text-center border border-amber-500/35">
-                    <button type="button" id="installPwaBtn" onclick="promptInstallPwa()" class="hidden w-full mb-2.5 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md flex items-center justify-center gap-1.5 active:scale-95 transition">
-                        <i class="fa-solid fa-download text-xs"></i>
-                        <span data-i18n="btn_install_pwa">Install MusafirNav PWA</span>
-                    </button>
-                    <div id="pwaStatusBadge" class="mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-emerald-300">
-                        <i class="fa-solid fa-shield-halved text-[10px]"></i>
-                        <span data-i18n="pwa_ready_label">PWA v12 • Offline Ready</span>
+                </section>
+                <section data-settings-panel="about" class="settings-panel hidden space-y-3">
+                    <div class="settings-section-title"><i class="fa-solid fa-circle-info"></i><span data-settings-label="about">About</span></div>
+                    <div class="glass-card rounded-2xl p-3.5 text-center border border-amber-500/35">
+                        <button type="button" id="installPwaBtn" onclick="promptInstallPwa()" class="hidden w-full mb-2.5 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md flex items-center justify-center gap-1.5"><i class="fa-solid fa-download text-xs"></i><span data-i18n="btn_install_pwa">Install MusafirNav PWA</span></button>
+                        <div id="pwaStatusBadge" class="mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-shield-halved text-[10px]"></i><span data-i18n="pwa_ready_label">PWA v12 • Offline Ready</span></div>
+                        <div><div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-black text-amber-400"><span data-i18n="credit_app_by">App by Apex Amin</span></div></div>
+                        <div data-i18n="credits_tools_title" class="mt-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Built With Open-Source & Web Technologies</div>
+                        <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300"><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Leaflet.js</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span></div>
                     </div>
-                    <div>
-                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-black text-amber-400">
-                            <span data-i18n="credit_app_by">App by Apex Amin</span>
-                        </div>
-                    </div>
-                    <div data-i18n="credits_tools_title" class="mt-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                        Built With Open-Source & Web Technologies
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300">
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Leaflet.js</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">LRT / MRT / Bus / ECRL / R&R</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span>
-                        <span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">PWA & Service Worker</span>
-                    </div>
-                </div>
+                </section>
             </div>
         </div>
     </div>
@@ -1650,11 +1671,14 @@
         }
 
         const state = {
-            lang: 'en',
-            themeMode: localStorage.getItem('musafir_theme_mode') || 'dark',
-            speedUnit: 'kmh',
+            lang: (() => { try { return localStorage.getItem('musafir_lang') === 'ms' ? 'ms' : 'en'; } catch(e) { return 'en'; } })(),
+            themeMode: (() => { try { return localStorage.getItem('musafir_theme_mode') || 'dark'; } catch(e) { return 'dark'; } })(),
+            speedUnit: (() => { try { return localStorage.getItem('musafir_speed_unit') === 'mph' ? 'mph' : 'kmh'; } catch(e) { return 'kmh'; } })(),
             speedKmh: 0,
-            voiceEnabled: true,
+            voiceEnabled: (() => { try { return localStorage.getItem('musafir_voice_enabled') !== 'false'; } catch(e) { return true; } })(),
+            prayerAlertsEnabled: (() => { try { return localStorage.getItem('musafir_prayer_alerts') !== 'false'; } catch(e) { return true; } })(),
+            fiveMinutePrayerAlertEnabled: (() => { try { return localStorage.getItem('musafir_prayer_5min') !== 'false'; } catch(e) { return true; } })(),
+            performanceMode: (() => { try { return localStorage.getItem('musafir_performance_mode') === 'battery' ? 'battery' : 'balanced'; } catch(e) { return 'balanced'; } })(),
             selectedEnglishVoice: null,
             lastSpokenPhrase: '',
             lastSpokenAt: 0,
@@ -2053,6 +2077,7 @@
                     : 'fa-solid fa-volume-xmark text-white text-base';
             }
             if (settingsBtn) settingsBtn.textContent = state.voiceEnabled ? t('voice_on') : t('voice_off');
+            try { localStorage.setItem('musafir_voice_enabled', state.voiceEnabled ? 'true' : 'false'); } catch (e) {}
 
             if (state.voiceEnabled) {
                 unlockSpeechSynthesis('English voice guidance enabled.');
@@ -2079,10 +2104,116 @@
             el.classList.add('hidden');
         }
 
+        function setSettingsCategory(category) {
+            const allowed = ['general','navigation','voice','prayer','map','performance','notifications','privacy','diagnostics','about'];
+            if (!allowed.includes(category)) category = 'general';
+            document.querySelectorAll('[data-settings-panel]').forEach(panel => {
+                panel.classList.toggle('hidden', panel.getAttribute('data-settings-panel') !== category);
+            });
+            document.querySelectorAll('[data-settings-category]').forEach(button => {
+                const active = button.getAttribute('data-settings-category') === category;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            const labels = {
+                general: ['General','Umum'], navigation: ['Navigation','Navigasi'], voice: ['Voice & Audio','Suara & Audio'],
+                prayer: ['Prayer & Musafir','Solat & Musafir'], map: ['Map & Location','Peta & Lokasi'],
+                performance: ['Performance & Battery','Prestasi & Bateri'], notifications: ['Notifications','Notifikasi'],
+                privacy: ['Privacy','Privasi'], diagnostics: ['Diagnostics','Diagnostik'], about: ['About','Perihal']
+            };
+            document.querySelectorAll('[data-settings-label]').forEach(el => {
+                const key = el.getAttribute('data-settings-label');
+                if (labels[key]) el.textContent = labels[key][state.lang === 'ms' ? 1 : 0];
+            });
+            const subtitle = document.getElementById('settingsSubtitle');
+            if (subtitle) subtitle.textContent = state.lang === 'ms' ? 'Tetapan pengalaman MusafirNav' : 'Configure your navigation experience';
+            if (typeof setSettingsFeatureText === 'function') setSettingsFeatureText();
+        }
+
+        function setSettingsFeatureText() {
+            const ms = state.lang === 'ms';
+            const copy = {
+                prayerAlertsTitle: ms ? 'Peringatan waktu solat' : 'Prayer-time alerts',
+                prayerAlertsSub: ms ? 'Papar peringatan apabila hampir dan masuk waktu solat' : 'Show reminders when prayer time is near and when it begins',
+                jamakPairTitle: ms ? 'Rujukan Jamak / Qasar' : 'Jamak / Qasar reference',
+                jamakPairSub: ms ? 'Pilih pasangan waktu dalam panel Jamak & Qasar sedia ada.' : 'Selects the matching pair in the existing Jamak & Qasar panel.',
+                gpsCurrentLabel: ms ? 'Status GPS' : 'GPS status',
+                recenterLabel: ms ? 'Pusatkan peta pada lokasi saya' : 'Recenter map to my location',
+                osmMapNote: ms ? 'Lapisan peta: OpenStreetMap. Laluan dan carian lokasi menggunakan perkhidmatan data terbuka yang dikonfigurasi.' : 'Map tiles: OpenStreetMap. Routing and nearby search use their configured open data services.',
+                performanceModeTitle: ms ? 'Mod animasi' : 'Animation mode',
+                performanceNote: ms ? 'Penjimatan Bateri mengurangkan kadar segar semula animasi peta ketika tidak bernavigasi sahaja. Navigasi aktif mengekalkan kadar kemas kini sedia ada; pensampelan GPS tidak berubah.' : 'Battery Saver reduces idle map animation refreshes only. Active navigation keeps its existing smooth update rate; GPS sampling is unchanged.',
+                fiveMinTitle: ms ? 'Peringatan solat 5 minit' : '5-minute prayer reminder',
+                fiveMinSub: ms ? 'Papar peringatan kira-kira lima minit sebelum waktu solat' : 'Show an alert about five minutes before prayer time',
+                notificationNote: ms ? 'Ini ialah peringatan dalam aplikasi. Paparan ketika aplikasi ditutup bergantung pada sokongan notifikasi Android/WebView dan tidak dijamin oleh tetapan HTML ini.' : 'These are in-app reminders. Delivery while the app is closed depends on Android/WebView notification support and is not guaranteed by this HTML setting.',
+                privacyNote: ms ? 'MusafirNav menggunakan lokasi peranti untuk peta, navigasi dan carian tempat berdekatan. Permintaan kepada penyedia laluan, carian dan data solat mungkin menyertakan koordinat lokasi. Tema, bahasa, unit kelajuan, pilihan peringatan dan kegemaran disimpan secara setempat dalam pelayar atau storan aplikasi.' : 'MusafirNav uses device location for the map, navigation and nearby-place searches. Requests to routing, search and prayer-data providers may include location coordinates. Theme, language, speed unit, reminder preferences and favourites are stored locally in this browser or app storage.'
+            };
+            document.querySelectorAll('[data-feature-text]').forEach(el => { const k = el.getAttribute('data-feature-text'); if (copy[k]) el.textContent = copy[k]; });
+            const za = document.getElementById('settingsJamakZA');
+            const mi = document.getElementById('settingsJamakMI');
+            if (za) za.classList.toggle('active', state.jamakQasarPair === 'zohor_asar');
+            if (mi) mi.classList.toggle('active', state.jamakQasarPair === 'maghrib_isyak');
+            const modeBtn = document.getElementById('settingsPerformanceBtn');
+            const modeDesc = document.getElementById('settingsPerformanceDescription');
+            const modeLabel = state.performanceMode === 'battery' ? (ms ? 'Jimat Bateri' : 'Battery Saver') : (ms ? 'Seimbang' : 'Balanced');
+            if (modeBtn) modeBtn.textContent = modeLabel;
+            if (modeDesc) modeDesc.textContent = state.performanceMode === 'battery' ? (ms ? 'Animasi lebih rendah ketika tidak bernavigasi' : 'Lower animation rate while not navigating') : (ms ? 'Animasi standard' : 'Standard animation rate');
+            const gpsStatus = document.getElementById('settingsMapGpsStatus');
+            const gpsDetail = document.getElementById('settingsMapGpsDetail');
+            if (gpsStatus) { gpsStatus.textContent = state.gpsReady ? (ms ? 'Lokasi diperoleh' : 'Location acquired') : (ms ? 'Menunggu GPS' : 'Waiting for GPS'); gpsStatus.style.color = state.gpsReady ? '#059669' : '#b45309'; }
+            if (gpsDetail) gpsDetail.textContent = state.gpsReady ? (ms ? `Ketepatan ±${Number.isFinite(state.gpsAccuracy) ? Math.round(state.gpsAccuracy) + ' m' : 'tidak diketahui'}` : `Accuracy ±${Number.isFinite(state.gpsAccuracy) ? Math.round(state.gpsAccuracy) + ' m' : 'unknown'}`) : (ms ? 'Benarkan akses lokasi dan tunggu bacaan GPS.' : 'Allow location access and wait for a GPS fix.');
+            const setToggle = (id, enabled) => { const el = document.getElementById(id); if (el) el.textContent = enabled ? (ms ? 'AKTIF' : 'ON') : (ms ? 'TIDAK AKTIF' : 'OFF'); };
+            setToggle('settingsPrayerAlertsBtn', state.prayerAlertsEnabled);
+            setToggle('settingsFiveMinBtn', state.fiveMinutePrayerAlertEnabled);
+        }
+
+        function togglePrayerAlerts() {
+            state.prayerAlertsEnabled = !state.prayerAlertsEnabled;
+            try { localStorage.setItem('musafir_prayer_alerts', String(state.prayerAlertsEnabled)); } catch (e) {}
+            if (!state.prayerAlertsEnabled && state.prayerAlertInterval) { clearInterval(state.prayerAlertInterval); state.prayerAlertInterval = null; }
+            else if (state.prayerAlertsEnabled && state.gpsReady && state.activeZone) startPrayerAlertMonitor();
+            setSettingsFeatureText();
+        }
+
+        function toggleFiveMinutePrayerAlert() {
+            state.fiveMinutePrayerAlertEnabled = !state.fiveMinutePrayerAlertEnabled;
+            try { localStorage.setItem('musafir_prayer_5min', String(state.fiveMinutePrayerAlertEnabled)); } catch (e) {}
+            setSettingsFeatureText();
+        }
+
+        function togglePerformanceMode() {
+            state.performanceMode = state.performanceMode === 'balanced' ? 'battery' : 'balanced';
+            try { localStorage.setItem('musafir_performance_mode', state.performanceMode); } catch (e) {}
+            setSettingsFeatureText();
+        }
+
         function openSettingsModal() {
+            setSettingsCategory('general');
             applyThemeMode(state.themeMode);
+            const voiceBtn = document.getElementById('settingsVoiceBtn');
+            if (voiceBtn) voiceBtn.textContent = state.voiceEnabled ? t('voice_on') : t('voice_off');
+            const langBtn = document.getElementById('settingsLangBtn');
+            if (langBtn) langBtn.textContent = state.lang === 'ms' ? 'Bahasa Melayu' : 'English';
+            updateSpeedDisplay();
+            setSettingsFeatureText();
             const el = document.getElementById('settingsModal');
             if (el) el.classList.remove('hidden');
+            refreshSettingsDiagnostics();
+        }
+
+        function refreshSettingsDiagnostics() {
+            const set = (id, value, good) => { const el = document.getElementById(id); if (!el) return; el.textContent = value; el.style.color = good === true ? '#059669' : (good === false ? '#dc2626' : ''); };
+            const gpsGood = Boolean(state.gpsReady);
+            set('diagGpsStatus', gpsGood ? 'Location acquired' : (state.gpsErrorCode ? 'Needs attention' : 'Waiting for GPS'), gpsGood ? true : (state.gpsErrorCode ? false : null));
+            set('diagVoiceStatus', ('speechSynthesis' in window) ? 'Available' : 'Unavailable', ('speechSynthesis' in window));
+            set('diagOsmStatus', state.tileLayer ? 'Map layer configured' : 'Map layer not ready', Boolean(state.tileLayer));
+            set('diagPrayerStatus', state.activeZone && state.prayerDataDate ? 'Prayer data loaded' : 'Waiting for prayer data', Boolean(state.activeZone && state.prayerDataDate));
+            const detail = document.getElementById('diagGpsDetail');
+            if (detail) {
+                const accuracy = Number.isFinite(state.gpsAccuracy) ? ` ±${Math.round(state.gpsAccuracy)} m` : '';
+                const age = state.gpsLastFixAt ? `${Math.max(0, Math.round((Date.now()-state.gpsLastFixAt)/1000))}s ago` : 'No GPS fix yet';
+                const error = state.gpsErrorCode ? ` • Error code ${state.gpsErrorCode}` : '';
+                detail.textContent = `GPS: ${gpsGood ? 'Active' : 'Not acquired'}${accuracy} • ${age}${error}`;
+            }
         }
 
         function syncDeviceViewportLayout(invalidateMap = true) {
@@ -2178,6 +2309,7 @@
 
         function toggleSpeedUnit() {
             state.speedUnit = state.speedUnit === 'kmh' ? 'mph' : 'kmh';
+            try { localStorage.setItem('musafir_speed_unit', state.speedUnit); } catch (e) {}
             updateSpeedDisplay();
         }
 
@@ -2794,7 +2926,7 @@
                 }
 
                 const dtMs = now - state.lastFrameTime;
-                const minInterval = state.isNavigating ? 12 : 28;
+                const minInterval = state.isNavigating ? 12 : (state.performanceMode === 'battery' ? 48 : 28);
                 if (dtMs < minInterval) {
                     state.rafId = requestAnimationFrame(tick);
                     return;
@@ -5090,6 +5222,10 @@
                     : 'px-2.5 py-1 rounded-xl glass-card text-slate-300 text-[10px] font-extrabold transition';
             }
 
+            const settingsZA = document.getElementById('settingsJamakZA');
+            const settingsMI = document.getElementById('settingsJamakMI');
+            if (settingsZA) settingsZA.classList.toggle('active', pair === 'zohor_asar');
+            if (settingsMI) settingsMI.classList.toggle('active', pair === 'maghrib_isyak');
             if (!box) return;
             if (pair === 'zohor_asar') {
                 if (state.lang === 'ms') {
@@ -5143,7 +5279,7 @@
         }
 
         function startPrayerAlertMonitor() {
-            if (!state.gpsReady || !state.activeZone) return;
+            if (!state.prayerAlertsEnabled || !state.gpsReady || !state.activeZone) return;
             updateNextPrayerWidget();
             if (state.prayerAlertInterval) clearInterval(state.prayerAlertInterval);
             state.prayerAlertInterval = setInterval(() => {
@@ -5163,7 +5299,7 @@
                     const diff = (hh * 60 + mm) - nowMins;
                     const fiveMinKey = `${todayKey}_${pName}_5min`;
                     const nowKey = `${todayKey}_${pName}_now`;
-                    if (diff <= 5 && diff >= 4 && !state.notifiedPrayerKeys[fiveMinKey]) {
+                    if (state.fiveMinutePrayerAlertEnabled && diff <= 5 && diff >= 4 && !state.notifiedPrayerKeys[fiveMinKey]) {
                         state.notifiedPrayerKeys[fiveMinKey] = true;
                         showToast(t('prayer_5min_alert').replace('{prayer}', pName).replace('{time}', zone.times[pName]), 5000);
                     } else if (diff <= 0 && diff >= -1 && !state.notifiedPrayerKeys[nowKey]) {
@@ -5610,6 +5746,10 @@
 
         function toggleLanguage() {
             state.lang = state.lang === 'en' ? 'ms' : 'en';
+            try { localStorage.setItem('musafir_lang', state.lang); } catch (e) {}
+            const activeSettingsCategory = document.querySelector('[data-settings-category].active');
+            setSettingsCategory(activeSettingsCategory ? activeSettingsCategory.getAttribute('data-settings-category') : 'general');
+            setSettingsFeatureText();
             applyLocalizedStrings();
             refreshDynamicLanguageUi();
             const langBtn = document.getElementById('settingsLangBtn');
