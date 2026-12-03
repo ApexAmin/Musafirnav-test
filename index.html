@@ -2277,7 +2277,11 @@
                 requestAnimationFrame(() => {
                     if (!state.map) return;
                     state.map.invalidateSize({ animate: false, pan: false });
-                    if (state.maplibre) state.maplibre.resize();
+                    if (state.maplibre) {
+                        state.maplibre.resize();
+                        state._maplibreViewportSize = null;
+                        syncMapLibreFromLeaflet(true);
+                    }
                 });
             }
         }
@@ -2468,17 +2472,39 @@
             if (attrib) attrib.setAttribute('aria-label', 'Map data © OpenStreetMap contributors; style and tiles by OpenFreeMap');
         }
 
-        function syncMapLibreFromLeaflet() {
+        function syncMapLibreFromLeaflet(forceResize = false) {
             if (!state.map || !state.maplibre || !state.maplibreReady || state.maplibreSyncing) return;
-            if (state._maplibreSyncFrame) return;
+            if (state._maplibreSyncFrame) cancelAnimationFrame(state._maplibreSyncFrame);
             state._maplibreSyncFrame = requestAnimationFrame(() => {
                 state._maplibreSyncFrame = null;
                 if (!state.map || !state.maplibre || !state.maplibreReady) return;
                 const center = state.map.getCenter();
                 const zoom = state.map.getZoom();
+                const host = document.getElementById('maplibre-base');
+                if (!host) return;
+                // Leaflet uses a rotation-safe overscan square. Keep MapLibre's
+                // drawing buffer locked to that exact CSS-pixel viewport before
+                // projecting the same geographic camera for markers and routes.
+                const width = Math.max(1, Math.round(host.clientWidth));
+                const height = Math.max(1, Math.round(host.clientHeight));
+                const last = state._maplibreViewportSize || { width:0, height:0 };
+                if (forceResize || width !== last.width || height !== last.height) {
+                    state.maplibre.resize();
+                    state._maplibreViewportSize = { width, height };
+                }
                 state.maplibreSyncing = true;
-                state.maplibre.jumpTo({ center:[center.lng, center.lat], zoom });
-                state.maplibreSyncing = false;
+                try {
+                    state.maplibre.jumpTo({
+                        center:[center.lng, center.lat],
+                        zoom,
+                        bearing:0,
+                        pitch:0,
+                        padding:0
+                    });
+                    state.maplibre.triggerRepaint();
+                } finally {
+                    state.maplibreSyncing = false;
+                }
             });
         }
 
@@ -2499,7 +2525,7 @@
                 state.maplibre.on('load', () => {
                     state.maplibreReady = true;
                     applyMapLibreTheme(getEffectiveMapTheme());
-                    syncMapLibreFromLeaflet();
+                    syncMapLibreFromLeaflet(true);
                     if (state.map) state.map.invalidateSize({ animate:false, pan:false });
                 });
                 state.maplibre.on('style.load', () => {
