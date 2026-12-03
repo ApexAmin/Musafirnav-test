@@ -34,6 +34,10 @@
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
+    <!-- MapLibre GL JS: vector basemap engine; Leaflet remains for existing overlays/fallback -->
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css" crossorigin="anonymous" />
+    <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+
     <!-- Leaflet CSS & JS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -252,6 +256,20 @@
             box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(16, 185, 129, 0.22);
             color: #f8fafc;
         }
+
+        /* MapLibre vector basemap under the existing Leaflet interaction/overlay layer.
+           Leaflet continues to own gestures, markers and route geometry during staged migration. */
+        #map { background: transparent !important; }
+        #maplibre-base { position:absolute; inset:0; z-index:0; overflow:hidden; background:#e9edf0; }
+        #maplibre-base .maplibregl-canvas-container,
+        #maplibre-base canvas.maplibregl-canvas { position:absolute; inset:0; }
+        #map .leaflet-tile-pane { display:none !important; }
+        #map .leaflet-map-pane { z-index:1; }
+        #map .leaflet-overlay-pane, #map .leaflet-marker-pane, #map .leaflet-shadow-pane { z-index:400; }
+        #maplibre-base .maplibregl-control-container { z-index:2; }
+        #maplibre-base .maplibregl-ctrl-attrib { font-size:9px; background:rgba(255,255,255,.72); color:#334155; border-radius:7px 0 0 0; }
+        html.dark #maplibre-base .maplibregl-ctrl-attrib { background:rgba(15,23,42,.76); color:#cbd5e1; }
+        #maplibre-base .maplibregl-ctrl-logo { display:none; }
 
         /* Leaflet Map & Custom Dark/Light Theme Styling */
         #map-viewport {
@@ -576,7 +594,7 @@
     <!-- Fixed screen frame; Leaflet stays screen-sized inside a separate rotation overscan frame. -->
     <div id="map-viewport">
         <div id="map-rotator">
-            <div id="map"></div>
+            <div id="map"><div id="maplibre-base" aria-label="MapLibre vector map"></div></div>
         </div>
     </div>
 
@@ -1144,7 +1162,7 @@
                         <div id="pwaStatusBadge" class="mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-shield-halved text-[10px]"></i><span data-i18n="pwa_ready_label">PWA v12 • Offline Ready</span></div>
                         <div><div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-black text-amber-400"><span data-i18n="credit_app_by">App by Apex Amin</span></div></div>
                         <div data-i18n="credits_tools_title" class="mt-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Built With Open-Source & Web Technologies</div>
-                        <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300"><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Leaflet.js</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span></div>
+                        <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300"><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">MapLibre + Leaflet overlays</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span></div>
                     </div>
                 </section>
             </div>
@@ -1712,6 +1730,9 @@
             _initialCentered: false,
             isScanningPoi: false,
             map: null,
+            maplibre: null,
+            maplibreReady: false,
+            maplibreSyncing: false,
             tileLayer: null,
             userMarker: null,
             destMarker: null,
@@ -2256,6 +2277,7 @@
                 requestAnimationFrame(() => {
                     if (!state.map) return;
                     state.map.invalidateSize({ animate: false, pan: false });
+                    if (state.maplibre) state.maplibre.resize();
                 });
             }
         }
@@ -2279,6 +2301,7 @@
             const shouldBeDark = state.themeMode === 'dark' || (state.themeMode === 'auto' && !isDaytime);
 
             document.documentElement.classList.toggle('dark', shouldBeDark);
+            if (typeof applyMapLibreTheme === 'function') applyMapLibreTheme(shouldBeDark ? 'dark' : 'light');
 
             const labelEl = document.getElementById('settingsThemeLabel');
             const iconEl = document.getElementById('settingsThemeIcon');
@@ -2386,6 +2409,125 @@
             });
         }
 
+        // Staged MapLibre integration: MapLibre renders the vector basemap while
+        // Leaflet temporarily retains gesture handling, markers and route overlays.
+        // This bridge avoids rewriting GPS/rerouting/POI code in one risky change.
+        function getEffectiveMapTheme() {
+            const hour = new Date().getHours();
+            return state.themeMode === 'dark' || (state.themeMode === 'auto' && !(hour >= 6 && hour < 19)) ? 'dark' : 'light';
+        }
+
+        function applyMapLibreTheme(theme) {
+            const map = state.maplibre;
+            if (!map || !state.maplibreReady) return;
+            if (map._musafirTheme !== theme) {
+                map._musafirTheme = theme;
+                state.maplibreReady = false;
+                map.setStyle(theme === 'dark' ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/liberty');
+                return;
+            }
+            const dark = theme === 'dark';
+            const colors = dark ? {
+                water:'#174f75', waterway:'#286b91', land:'#26343a', green:'#294b3a',
+                road:'#687681', roadCasing:'#202a31', minor:'#46535d', minorCasing:'#1b252c'
+            } : {
+                water:'#91cfee', waterway:'#79bfe5', land:'#f1f2ee', green:'#c9e5b8',
+                road:'#d5dadd', roadCasing:'#b9c0c5', minor:'#ffffff', minorCasing:'#d9dddf'
+            };
+            (map.getStyle()?.layers || []).forEach(layer => {
+                const id = (layer.id || '').toLowerCase();
+                const sourceLayer = (layer['source-layer'] || '').toLowerCase();
+                const key = id + ' ' + sourceLayer + ' ' + JSON.stringify(layer.filter || []).toLowerCase();
+                try {
+                    if (layer.type === 'fill' && (/water/.test(sourceLayer) || /^water($|[-_])/.test(id))) {
+                        map.setPaintProperty(layer.id, 'fill-color', colors.water);
+                        if (layer.paint && layer.paint['fill-pattern']) map.setPaintProperty(layer.id, 'fill-pattern', null);
+                    } else if (layer.type === 'line' && /waterway|water-line/.test(key)) {
+                        map.setPaintProperty(layer.id, 'line-color', colors.waterway);
+                    } else if (layer.type === 'fill' && /park|grass|wood|green|forest|garden|meadow|landcover|landuse|vegetation/.test(key)) {
+                        map.setPaintProperty(layer.id, 'fill-color', /park|garden|grass|wood|forest|meadow|vegetation/.test(key) ? colors.green : colors.land);
+                        if (layer.paint && layer.paint['fill-pattern']) map.setPaintProperty(layer.id, 'fill-pattern', null);
+                    } else if (layer.type === 'line' && /road|transportation|highway/.test(key)) {
+                        const major = /motorway|trunk|primary|secondary|tertiary|major/.test(key);
+                        const casing = /casing|outline/.test(id);
+                        map.setPaintProperty(layer.id, 'line-color', major ? (casing ? colors.roadCasing : colors.road) : (casing ? colors.minorCasing : colors.minor));
+                        if (major) map.setPaintProperty(layer.id, 'line-width', ['interpolate',['linear'],['zoom'],5,0.8,10,1.8,14,3.2,17,5.2]);
+                    } else if (layer.type === 'symbol' && /poi|icon|landmark|housenumber/.test(key)) {
+                        if (layer.layout && layer.layout['icon-image']) map.setLayoutProperty(layer.id, 'visibility', 'none');
+                    } else if (layer.type === 'symbol' && (layer.layout || {})['text-field']) {
+                        if (dark) {
+                            map.setPaintProperty(layer.id, 'text-color', '#ffffff');
+                            map.setPaintProperty(layer.id, 'text-halo-color', '#080d12');
+                            map.setPaintProperty(layer.id, 'text-halo-width', 1.35);
+                            map.setPaintProperty(layer.id, 'text-halo-blur', 0.25);
+                        }
+                    }
+                } catch (e) { /* Ignore unsupported paint properties on provider style layers. */ }
+            });
+            const attrib = document.querySelector('#maplibre-base .maplibregl-ctrl-attrib');
+            if (attrib) attrib.setAttribute('aria-label', 'Map data © OpenStreetMap contributors; style and tiles by OpenFreeMap');
+        }
+
+        function syncMapLibreFromLeaflet() {
+            if (!state.map || !state.maplibre || !state.maplibreReady || state.maplibreSyncing) return;
+            if (state._maplibreSyncFrame) return;
+            state._maplibreSyncFrame = requestAnimationFrame(() => {
+                state._maplibreSyncFrame = null;
+                if (!state.map || !state.maplibre || !state.maplibreReady) return;
+                const center = state.map.getCenter();
+                const zoom = state.map.getZoom();
+                state.maplibreSyncing = true;
+                state.maplibre.jumpTo({ center:[center.lng, center.lat], zoom });
+                state.maplibreSyncing = false;
+            });
+        }
+
+        function initMapLibreBasemap() {
+            const host = document.getElementById('maplibre-base');
+            if (!host || !window.maplibregl || state.maplibre) return;
+            try {
+                const center = state.map ? state.map.getCenter() : { lat:state.userLat, lng:state.userLng };
+                const zoom = state.map ? state.map.getZoom() : 15;
+                state.maplibre = new maplibregl.Map({
+                    container:host,
+                    style:getEffectiveMapTheme() === 'dark' ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/liberty',
+                    center:[center.lng, center.lat], zoom,
+                    attributionControl:true, hash:false, interactive:false,
+                    fadeDuration:0, renderWorldCopies:false
+                });
+                state.maplibre._musafirTheme = getEffectiveMapTheme();
+                state.maplibre.on('load', () => {
+                    state.maplibreReady = true;
+                    applyMapLibreTheme(getEffectiveMapTheme());
+                    syncMapLibreFromLeaflet();
+                    if (state.map) state.map.invalidateSize({ animate:false, pan:false });
+                });
+                state.maplibre.on('style.load', () => {
+                    if (state.maplibre && state.maplibre.isStyleLoaded()) {
+                        state.maplibreReady = true;
+                        applyMapLibreTheme(getEffectiveMapTheme());
+                        syncMapLibreFromLeaflet();
+                    }
+                });
+                state.maplibre.on('error', event => {
+                    const message = event && event.error && event.error.message ? event.error.message : 'MapLibre resource error';
+                    console.warn('[MusafirNav] MapLibre:', message);
+                });
+                // If vector style does not become usable, restore the original OSM raster layer.
+                setTimeout(() => {
+                    if (!state.maplibreReady && state.tileLayer && state.map && !state.tileLayer._map) {
+                        state.tileLayer.addTo(state.map);
+                        host.style.display = 'none';
+                        console.warn('[MusafirNav] MapLibre style timeout; Leaflet OSM fallback enabled.');
+                    }
+                }, 15000);
+            } catch (error) {
+                console.warn('[MusafirNav] MapLibre init failed; using Leaflet OSM fallback.', error);
+                if (state.tileLayer && state.map && !state.tileLayer._map) state.tileLayer.addTo(state.map);
+                host.style.display = 'none';
+            }
+        }
+
         function initMap() {
             state.map = L.map('map', {
                 zoomControl: false,
@@ -2432,7 +2574,7 @@
                 updateWhenIdle: true,
                 updateInterval: 200,
                 attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(state.map);
+            });
 
             // Keep route strokes at a stable screen width while zooming.
             // Only redraw after the zoom settles; changing stroke weight on every
@@ -2443,7 +2585,12 @@
             state.map.on('moveend', () => {
                 if (state.routeLine && state.routeLine.redraw) state.routeLine.redraw();
                 (state.altRouteLines || []).forEach(line => { if (line && line.redraw) line.redraw(); });
+                syncMapLibreFromLeaflet();
             });
+            state.map.on('move', syncMapLibreFromLeaflet);
+            state.map.on('zoom', syncMapLibreFromLeaflet);
+            state.map.on('zoomend', syncMapLibreFromLeaflet);
+            initMapLibreBasemap();
 
             setTimeout(() => {
                 if (state.map) state.map.invalidateSize({ animate: false });
