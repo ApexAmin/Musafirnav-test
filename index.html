@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#17212b">
-<title>MusafirNav — MapLibre Prototype 03 Diagnostic</title>
+<title>MusafirNav — MapLibre Prototype 04 Diagnostic</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#101820;color:#f4f7fa}
 #app{height:100%;display:flex;flex-direction:column}.head,.foot{background:#18232d;padding:10px 12px;z-index:3}.head{border-bottom:1px solid #344653}.brand{font-weight:700}.sub,.foot{font-size:11px;color:#b9c7d1}.sub{margin-top:3px}.buttons{display:flex;gap:7px;margin-top:8px;flex-wrap:wrap}.buttons button{padding:7px 10px;border:1px solid #506270;border-radius:8px;background:#263744;color:white}
@@ -15,11 +15,11 @@
 </head>
 <body>
 <div id="app">
- <header class="head"><div class="brand">MusafirNav · MapLibre Test 03</div><div class="sub">Ujian enjin MapLibre menggunakan gaya demo rasmi — bukan aplikasi penuh</div>
+ <header class="head"><div class="brand">MusafirNav · MapLibre Test 04</div><div class="sub">Ujian enjin MapLibre: pembaikan pemeriksaan WebGL — bukan aplikasi penuh</div>
   <div class="buttons"><button id="reload" type="button">Muat semula peta</button><button id="home" type="button">Recenter</button></div>
  </header>
  <main id="mapwrap"><div id="map"></div><div id="diag">Diagnostik HTML aktif. Sedang memeriksa sokongan grafik dan memuatkan MapLibre…</div></main>
- <footer class="foot">Ujian berasingan: MapLibre GL JS v5.24.0 · Demo style MapLibre</footer>
+ <footer class="foot">Ujian berasingan: MapLibre GL JS v5.24.0 · Demo style MapLibre · supported() check dibuang</footer>
 </div>
 <script>
 (function(){
@@ -34,9 +34,9 @@ let map=null;
 function start(){
  if(!window.maplibregl){log('RALAT: MapLibre library tiada selepas percubaan CDN.','bad');return;}
  log('3. Library MapLibre berjaya dimuatkan.');
- let supported=false;try{supported=maplibregl.supported({failIfMajorPerformanceCaveat:false});}catch(e){log('RALAT supported(): '+e.message,'bad');return;}
- log('4. maplibregl.supported(): '+supported);
- if(!supported){log('RALAT: MapLibre tidak menyokong WebGL pada pelayar ini.','bad');return;}
+ const graphics=glCheck();
+ log('4. Pemeriksaan grafik: '+graphics);
+ if(graphics==='WebGL tidak tersedia'){log('RALAT: Pelayar tidak menyediakan WebGL.','bad');return;}
  try{
   map=new maplibregl.Map({container:'map',style:'https://demotiles.maplibre.org/style.json',center:[103.3260,3.8077],zoom:11,attributionControl:true});
   map.on('load',()=>{log('5. BERJAYA: style demo dan peta telah dimuatkan.','good');});
