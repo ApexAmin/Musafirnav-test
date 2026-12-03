@@ -1,107 +1,62 @@
 <!doctype html>
 <html lang="ms">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>MusafirNav — MapLibre Prototype 01</title>
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css" />
-  <script src="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.js"></script>
-  <style>
-    :root{color-scheme:dark;--bg:#0f172a;--panel:rgba(15,23,42,.94);--line:rgba(148,163,184,.25);--txt:#f8fafc;--muted:#cbd5e1;--accent:#10b981}
-    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--txt)}
-    #map{position:absolute;inset:0;background:#dbeafe}
-    .top{position:absolute;z-index:5;top:env(safe-area-inset-top,10px);left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-    .brand,.status,.controls{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(12px);box-shadow:0 8px 24px #0003;border-radius:16px}
-    .brand{padding:9px 12px;pointer-events:auto}.brand strong{display:block;font-size:13px;letter-spacing:.02em}.brand small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
-    .status{padding:8px 10px;font-size:10px;color:var(--muted);max-width:48%;text-align:right;pointer-events:auto}
-    .controls{position:absolute;z-index:5;right:12px;top:82px;padding:7px;display:grid;gap:7px}
-    button{border:1px solid var(--line);background:#1e293b;color:#f8fafc;border-radius:11px;min-width:42px;min-height:40px;padding:8px 10px;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
-    button:active{transform:scale(.97)}button.primary{background:#047857;border-color:#10b981}button.selected{outline:2px solid #34d399}
-    .bottom{position:absolute;z-index:5;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(12px);border-radius:18px;padding:11px 12px;box-shadow:0 8px 24px #0003}
-    .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.row button{flex:1}.hint{font-size:10px;color:var(--muted);line-height:1.45;margin-top:8px}
-    .legend{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted);margin-top:7px}.dot{width:9px;height:9px;border-radius:50%;background:#2563eb;border:2px solid white}.line{width:20px;height:4px;border-radius:5px;background:#10b981}
-    .maplibregl-ctrl-group{border-radius:12px!important;overflow:hidden}.maplibregl-ctrl-attrib{font-size:9px!important;max-width:75vw}
-    .maplibregl-marker{cursor:pointer}
-    @media(min-width:700px){.bottom{max-width:520px;left:50%;right:auto;width:calc(100% - 24px);transform:translateX(-50%)}.controls{right:20px;top:90px}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#17212b">
+<title>MusafirNav — MapLibre Prototype 02</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#18232d;--text:#eef4f8;--muted:#a9bac7;--accent:#57c58a;--line:#31414e}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{height:100%;display:flex;flex-direction:column}.top{z-index:5;background:var(--panel);padding:10px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;justify-content:space-between}.brand{font-weight:700;font-size:15px}.sub{font-size:11px;color:var(--muted);margin-top:2px}.controls{display:flex;gap:7px;flex-wrap:wrap}.controls button{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#263542;color:var(--text);font-weight:600}.controls button:active{background:#385064}#map-wrap{position:relative;flex:1;min-height:0}#map{position:absolute;inset:0;background:#dce8ee}.status{position:absolute;z-index:4;left:10px;right:10px;bottom:10px;padding:10px 12px;border-radius:10px;background:rgba(16,24,32,.92);border:1px solid #526270;color:#fff;line-height:1.4;box-shadow:0 2px 12px #0004}.status small{display:block;color:#c0ced8;margin-top:3px}.status.error{border-color:#e3a0a0}.status.ok{border-color:#72c99a}.foot{background:var(--panel);padding:7px 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--line)}.maplibregl-ctrl-group{border-radius:9px!important;overflow:hidden}.maplibregl-ctrl button{width:34px!important;height:34px!important}
+</style>
 </head>
 <body>
-  <div id="map" aria-label="Peta prototaip MapLibre"></div>
-  <div class="top">
-    <div class="brand"><strong>MusafirNav · MapLibre</strong><small>Prototaip 01 · OSM Vector Tiles</small></div>
-    <div class="status" id="status">Memulakan peta…</div>
-  </div>
-  <div class="controls">
-    <button id="zoomIn" aria-label="Zum masuk">＋</button>
-    <button id="zoomOut" aria-label="Zum keluar">−</button>
-    <button id="north" aria-label="Utara di atas">N</button>
-  </div>
-  <section class="bottom">
-    <div class="row">
-      <button id="light" class="selected">Light</button>
-      <button id="dark">Dark</button>
-      <button id="fit" class="primary">Laluan contoh</button>
-      <button id="recenter">Kuantan</button>
-    </div>
-    <div class="legend"><span class="dot"></span> Titik mula <span class="line"></span> Laluan demo <span class="dot" style="background:#dc2626"></span> Destinasi</div>
-    <div class="hint" id="hint">Peta contoh berpusat di Kuantan. Tekan “Laluan contoh” untuk menguji GeoJSON, marker, zum dan kamera. Ini prototaip berasingan — tiada GPS atau navigasi sebenar diaktifkan.</div>
-  </section>
+<div id="app">
+ <header class="top"><div><div class="brand">MusafirNav · MapLibre Test</div><div class="sub">Prototaip peta sahaja — bukan aplikasi penuh</div></div>
+  <div class="controls"><button id="lightBtn" type="button">Light</button><button id="darkBtn" type="button">Dark</button><button id="recenterBtn" type="button">Recenter</button></div>
+ </header>
+ <main id="map-wrap"><div id="map" aria-label="Peta ujian"></div>
+  <div id="status" class="status">Memeriksa sokongan pelayar…<small>Jika peta gagal, mesej ralat akan dipaparkan di sini.</small></div>
+ </main>
+ <footer class="foot">Data peta: OpenStreetMap · Gaya: OpenFreeMap · Enjin: MapLibre GL JS v5.24.0</footer>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
 <script>
 (function(){
-  'use strict';
-  const statusEl=document.getElementById('status');
-  const hintEl=document.getElementById('hint');
-  const styles={light:'https://tiles.openfreemap.org/styles/positron',dark:'https://tiles.openfreemap.org/styles/dark'};
-  const start=[103.3260,3.8077];
-  const destination=[103.3378,3.8128];
-  const demoLine={type:'FeatureCollection',features:[{type:'Feature',properties:{name:'Laluan demonstrasi'},geometry:{type:'LineString',coordinates:[start,[103.3280,3.8084],[103.3302,3.8095],[103.3324,3.8104],[103.3346,3.8116],destination]}}]};
-  let activeStyle='light',mapReady=false,startMarker=null,endMarker=null;
-  const map=new maplibregl.Map({container:'map',style:styles.light,center:start,zoom:13.5,pitch:0,bearing:0,attributionControl:true, maxZoom:19});
-  map.addControl(new maplibregl.NavigationControl({showCompass:false,visualizePitch:false}),'top-left');
-  map.addControl(new maplibregl.ScaleControl({maxWidth:90,unit:'metric'}),'bottom-right');
-  function setStatus(s){statusEl.textContent=s;}
-  function addDemoLayers(){
-    if(!map.getSource('demo-route')) map.addSource('demo-route',{type:'geojson',data:demoLine});
-    if(!map.getLayer('demo-route-casing')) map.addLayer({id:'demo-route-casing',type:'line',source:'demo-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#064e3b','line-width':9,'line-opacity':.8}});
-    if(!map.getLayer('demo-route-line')) map.addLayer({id:'demo-route-line',type:'line',source:'demo-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#10b981','line-width':5}});
+ 'use strict';
+ const statusEl=document.getElementById('status');
+ const say=(message,detail,kind)=>{statusEl.className='status'+(kind?' '+kind:'');statusEl.innerHTML='';const strong=document.createElement('strong');strong.textContent=message;statusEl.appendChild(strong);if(detail){const small=document.createElement('small');small.textContent=detail;statusEl.appendChild(small);}};
+ if(!window.maplibregl){say('Library MapLibre tidak berjaya dimuatkan.','Semak sambungan ke unpkg.com atau sekatan rangkaian.','error');return;}
+ if(!maplibregl.supported({failIfMajorPerformanceCaveat:false})){say('Pelayar ini tidak menyokong WebGL yang diperlukan.','Peta tidak boleh dipaparkan dalam WebView/pelayar ini.','error');return;}
+ say('WebGL disokong. Sedang memuatkan gaya peta…','Jika proses terlalu lama, kemungkinan style atau tile tidak dapat dicapai.');
+ const styles={light:'https://tiles.openfreemap.org/styles/positron',dark:'https://tiles.openfreemap.org/styles/dark'};
+ let activeStyle='light';
+ let map;
+ try{
+  map=new maplibregl.Map({container:'map',style:styles.light,center:[103.3260,3.8077],zoom:12, attributionControl:true, maxZoom:19, minZoom:3, cooperativeGestures:false});
+  map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:true}),'top-right');
+  let markersAdded=false;
+  function ensureDemoLayers(){
+   if(!map.getSource('demo-route')){
+    map.addSource('demo-route',{type:'geojson',data:{type:'Feature',properties:{name:'Laluan demo'},geometry:{type:'LineString',coordinates:[[103.3260,3.8077],[103.3310,3.8120],[103.3370,3.8170],[103.3430,3.8210]]}}});
+    map.addLayer({id:'demo-route-line',type:'line',source:'demo-route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#159b63','line-width':5,'line-opacity':0.95}});
+   }
+   if(!markersAdded){
+    new maplibregl.Marker({color:'#1688e8'}).setLngLat([103.3260,3.8077]).setPopup(new maplibregl.Popup().setText('Lokasi contoh')).addTo(map);
+    new maplibregl.Marker({color:'#e05252'}).setLngLat([103.3430,3.8210]).setPopup(new maplibregl.Popup().setText('Destinasi contoh')).addTo(map);
+    markersAdded=true;
+   }
   }
-  function makeMarker(coord,color,label){
-    const el=document.createElement('div');el.style.cssText='width:18px;height:18px;border-radius:50%;background:'+color+';border:3px solid white;box-shadow:0 2px 9px #0008';el.title=label;
-    return new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(coord).setPopup(new maplibregl.Popup({offset:14}).setText(label)).addTo(map);
-  }
-  function clearDemo(){
-    if(startMarker){startMarker.remove();startMarker=null}if(endMarker){endMarker.remove();endMarker=null}
-    if(map.getLayer('demo-route-line'))map.removeLayer('demo-route-line');
-    if(map.getLayer('demo-route-casing'))map.removeLayer('demo-route-casing');
-    if(map.getSource('demo-route'))map.removeSource('demo-route');
-  }
-  function showDemo(){
-    if(!mapReady)return;
-    clearDemo();addDemoLayers();startMarker=makeMarker(start,'#2563eb','Titik mula demo');endMarker=makeMarker(destination,'#dc2626','Destinasi demo');
-    map.fitBounds([start,destination],{padding:{top:105,bottom:175,left:55,right:55},duration:700,maxZoom:16});
-    hintEl.textContent='Laluan contoh dipaparkan menggunakan GeoJSON. Laluan ini data demonstrasi sahaja, bukan laluan jalan sebenar atau hasil OSRM.';
-  }
-  function setStyle(mode){
-    if(!mapReady||mode===activeStyle)return;
-    activeStyle=mode;document.getElementById('light').classList.toggle('selected',mode==='light');document.getElementById('dark').classList.toggle('selected',mode==='dark');
-    setStatus('Menukar gaya peta…');
-    map.setStyle(styles[mode]);
-    map.once('style.load',()=>{addDemoLayersIfNeeded();setStatus('Peta sedia · '+(mode==='light'?'Light':'Dark'));});
-  }
-  function addDemoLayersIfNeeded(){
-    // Recreate route only if demo markers are currently visible.
-    if(startMarker&&endMarker){addDemoLayers();}
-  }
-  map.on('load',()=>{mapReady=true;setStatus('Peta sedia · Light');});
-  map.on('error',e=>{const msg=e&&e.error&&e.error.message?e.error.message:'Ralat sumber peta';setStatus('Ralat peta — semak internet');hintEl.textContent='MapLibre gagal memuatkan satu sumber. Butiran: '+msg;});
-  document.getElementById('zoomIn').addEventListener('click',()=>map.zoomIn({duration:250}));
-  document.getElementById('zoomOut').addEventListener('click',()=>map.zoomOut({duration:250}));
-  document.getElementById('north').addEventListener('click',()=>map.easeTo({bearing:0,pitch:0,duration:300}));
-  document.getElementById('light').addEventListener('click',()=>setStyle('light'));
-  document.getElementById('dark').addEventListener('click',()=>setStyle('dark'));
-  document.getElementById('fit').addEventListener('click',showDemo);
-  document.getElementById('recenter').addEventListener('click',()=>map.flyTo({center:start,zoom:13.5,bearing:0,pitch:0,duration:650}));
+  map.on('style.load',ensureDemoLayers);
+  map.on('load',()=>{ensureDemoLayers();say('Peta berjaya dimuatkan.','Cuba zoom, pan, tukar tema dan tekan Recenter. Laluan hijau ialah garisan demo, bukan laluan OSRM.','ok');});
+  map.on('error',(e)=>{const msg=e&&e.error&&e.error.message?e.error.message:'Ralat sumber peta tidak diketahui';say('Ralat semasa memuatkan peta.',msg,'error');});
+ }catch(err){say('MapLibre gagal dimulakan.',err&&err.message?err.message:String(err),'error');return;}
+ document.getElementById('lightBtn').addEventListener('click',()=>{if(activeStyle==='light')return;activeStyle='light';say('Menukar kepada gaya Light…','Menunggu style OpenFreeMap.');map.setStyle(styles.light);map.once('style.load',()=>say('Gaya Light telah dimuatkan.','Marker dan laluan demo akan dipaparkan semula selepas style siap.','ok'));});
+ document.getElementById('darkBtn').addEventListener('click',()=>{if(activeStyle==='dark')return;activeStyle='dark';say('Menukar kepada gaya Dark…','Menunggu style OpenFreeMap.');map.setStyle(styles.dark);map.once('style.load',()=>say('Gaya Dark telah dimuatkan.','Marker dan laluan demo akan dipaparkan semula selepas style siap.','ok'));});
+ document.getElementById('recenterBtn').addEventListener('click',()=>map.flyTo({center:[103.3260,3.8077],zoom:12,duration:700}));
+ map.on('style.load',()=>{if(!map.getSource('demo-route'))return;});
 })();
 </script>
 </body>
