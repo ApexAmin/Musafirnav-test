@@ -77,7 +77,7 @@ class MapShim{
       dragRotate:false,pitchWithRotate:false,touchPitch:false,attributionControl:{compact:true},
       pixelRatio:Math.min(window.devicePixelRatio||1,2),fadeDuration:0,maxZoom:19});
     gl.touchZoomRotate.disable();
-    gl.on('style.load',()=>{this.ready=true;this.lines.forEach(l=>l._draw());});
+    gl.on('style.load',()=>{this.ready=true;this._buildings();this.lines.forEach(l=>l._draw());});
     // Jika gaya vektor gagal dimuat, guna jubin raster OSM
     gl.on('error',()=>{if(!this.ready&&!this.fallback){this.fallback=true;gl.setStyle(RASTER);}});
     new MutationObserver(()=>{if(isDark()===this.dark)return;this.dark=isDark();this.ready=false;this.fallback=false;
@@ -87,6 +87,13 @@ class MapShim{
   }
   setView(p,z,o={}){const c={center:LL(p),zoom:(z===undefined?this.getZoom():z)-1};
     o.animate?this.gl.easeTo({...c,duration:ms(o)}):this.gl.jumpTo(c);return this;}
+  setBearing(b){if(Math.abs(((b-this.gl.getBearing())%360+540)%360-180)>.05)this.gl.setBearing(b);}
+  twist(d){this.gl.setBearing(this.gl.getBearing()-d);}
+  set3D(on){this.is3D=on;this.gl.jumpTo({pitch:on?55:0});this._buildings();}
+  _buildings(){const g=this.gl;if(!this.ready||!g.getSource('omt'))return;
+    if(!g.getLayer('b3d'))g.addLayer({id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:14,
+      paint:{'fill-extrusion-color':this.dark?'#2c374d':'#d9dde3','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-opacity':.7}});
+    g.setLayoutProperty('b3d','visibility',this.is3D?'visible':'none');}
   panTo(p){this.gl.jumpTo({center:LL(p)});}
   panBy(v){this.gl.panBy(v,{duration:0});}
   getZoom(){return this.gl.getZoom()+1;}
@@ -107,9 +114,9 @@ class MapShim{
 class MarkerShim{
   constructor(p,o={}){
     this.el=document.createElement('div');
-    this.el.style.zIndex=o.zIndexOffset?20:10;
+    this.el.style.zIndex=o.zIndexOffset?20:10;this.flat=!!o.zIndexOffset;
     this.pos=LL(p);this._paint(o.icon);
-    this.m=new maplibregl.Marker({element:this.el,anchor:'top-left',offset:this._offset()}).setLngLat(this.pos);
+    this.m=new maplibregl.Marker({element:this.el,anchor:'top-left',offset:this._offset(),rotationAlignment:this.flat?'map':'viewport',pitchAlignment:this.flat?'map':'viewport'}).setLngLat(this.pos);
   }
   _paint(i){this.icon=i||{};const [w,h]=this.icon.iconSize||[24,24];
     this.el.style.width=w+'px';this.el.style.height=h+'px';this.el.innerHTML=this.icon.html||'';
@@ -695,10 +702,48 @@ window.L={map:id=>new MapShim(id),marker:(p,o)=>new MarkerShim(p,o),divIcon:o=>o
 html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 .maplibregl-popup-tip{display:none}
 </style>
+<style>
+/* ===== Tetapan: senarai -> halaman ===== */
+#settingsModal{padding:0}
+#settingsModal>div{height:84vh;border-radius:24px 24px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#settingsModal>div::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:#94a3b8;margin:0 auto 10px;opacity:.6}
+#settingsModal #settingsCategoryGrid{display:flex;flex-direction:column;gap:0}
+#settingsModal .set-group{font-size:12px;font-weight:700;opacity:.65;padding:14px 4px 6px}
+#settingsModal .settings-category{display:flex;flex-direction:row;justify-content:flex-start;gap:14px;width:100%;min-height:52px;padding:0 16px;font-size:14px;border-radius:0!important;border-width:0 0 1px!important;box-shadow:none!important;background:rgba(148,163,184,.12)!important;text-align:left}
+#settingsModal .settings-category::after{content:"\f054";font-family:"Font Awesome 6 Free";font-weight:900;font-size:11px;margin-left:auto;opacity:.45}
+#settingsModal .settings-category:active{background:rgba(16,185,129,.22)!important}
+#settingsModal .set-group+.settings-category{border-radius:16px 16px 0 0!important}
+#settingsModal .settings-category.last{border-radius:0 0 16px 16px!important;border-bottom-width:0!important}
+#settingsBack{display:none;width:40px;height:40px;border-radius:50%;background:rgba(148,163,184,.18)}
+#settingsModal.detail #settingsBack{display:block}
+#settingsModal.detail #settingsCategoryGrid,#settingsModal:not(.detail) #settingsCategoryContent{display:none}
+#settingsModal.detail #settingsCategoryContent{animation:setIn .22s ease-out}
+#settingsModal:not(.detail) #settingsCategoryGrid{animation:setBack .2s ease-out}
+@keyframes setIn{from{opacity:0;transform:translateX(24px)}}
+@keyframes setBack{from{opacity:0;transform:translateX(-16px)}}
+/* ===== Animasi pop up ===== */
+[id$="Modal"]{opacity:1;transition:opacity .22s ease,display .22s allow-discrete}
+[id$="Modal"]>div{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+[id$="Modal"].hidden{opacity:0}
+[id$="Modal"].hidden>div{transform:translateY(24px) scale(.96)}
+#settingsModal.hidden>div{transform:translateY(100%)}
+@starting-style{
+ [id$="Modal"]:not(.hidden){opacity:0}
+ [id$="Modal"]:not(.hidden)>div{transform:translateY(24px) scale(.96)}
+ #settingsModal:not(.hidden)>div{transform:translateY(100%)}
+}
+.maplibregl-popup-content{animation:popIn .22s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes popIn{from{opacity:0;transform:translateY(8px) scale(.9)}}
+@media (prefers-reduced-motion:reduce){[id$="Modal"],[id$="Modal"]>div,#settingsModal *,.maplibregl-popup-content{transition:none!important;animation:none!important}}
+</style>
 </head>
 <body class="bg-slate-900 text-slate-900">
 
     <!-- Fixed screen frame; Leaflet stays screen-sized inside a separate rotation overscan frame. -->
+    <div id="mapViewControls" class="fixed right-3 bottom-48 z-30 flex flex-col gap-2 pointer-events-auto">
+        <button type="button" id="compassBtn" onclick="resetNorth()" aria-label="Hala utara" class="w-11 h-11 rounded-full glass-panel shadow-lg font-bold flex items-center justify-center"><i id="compassIcon" class="fa-solid fa-location-arrow" style="transform:rotate(-45deg)"></i></button>
+        <button type="button" id="viewModeBtn" onclick="toggleViewMode()" aria-label="Tukar 2D/3D" class="w-11 h-11 rounded-full glass-panel shadow-lg font-bold flex items-center justify-center">3D</button>
+    </div>
     <div id="map-viewport">
         <div id="map-rotator">
             <div id="map"></div>
@@ -1263,7 +1308,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                         <div id="pwaStatusBadge" class="mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-shield-halved text-[10px]"></i><span data-i18n="pwa_ready_label">PWA v12 • Offline Ready</span></div>
                         <div><div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-black text-amber-400"><span data-i18n="credit_app_by">App by Apex Amin</span></div></div>
                         <div data-i18n="credits_tools_title" class="mt-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Built With Open-Source & Web Technologies</div>
-                        <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300"><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Leaflet.js</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span></div>
+                        <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-slate-300"><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">MapLibre GL</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OpenStreetMap</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">OSRM Routing</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Nominatim & Overpass</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">JAKIM e-Solat</span><span class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15">Tailwind CSS</span></div>
                     </div>
                 </section>
             </div>
@@ -2352,22 +2397,22 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 // into elements positioned relative to this fixed frame.
                 const width = Math.max(1, Math.round(viewport.clientWidth || window.innerWidth || 1));
                 const height = Math.max(1, Math.round(viewport.clientHeight || window.innerHeight || 1));
-                const diagonal = Math.ceil(Math.hypot(width, height));
+                
 
                 // The outer square only supplies enough tile area for rotation.
                 // Its centre is the exact centre of the visible viewport.
-                rotator.style.width = diagonal + 'px';
-                rotator.style.height = diagonal + 'px';
-                rotator.style.left = ((width - diagonal) / 2) + 'px';
-                rotator.style.top = ((height - diagonal) / 2) + 'px';
+                rotator.style.width = width + 'px';
+                rotator.style.height = height + 'px';
+                rotator.style.left = '0px';
+                rotator.style.top = '0px';
 
                 // Leaflet must use the FULL overscan square, not only the visible
                 // screen dimensions. The square's centre matches the viewport
                 // centre, so its geographic centre remains correctly aligned.
                 // This gives rotated navigation enough real map/tile area beyond
                 // every screen edge instead of revealing an unrendered boundary.
-                mapEl.style.width = diagonal + 'px';
-                mapEl.style.height = diagonal + 'px';
+                mapEl.style.width = width + 'px';
+                mapEl.style.height = height + 'px';
                 mapEl.style.left = '0px';
                 mapEl.style.top = '0px';
             }
@@ -2599,17 +2644,33 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             });
 
             const mapContainer = state.map.getContainer();
-            let pinchDist = 0;
+            state.map.on('rotate', () => {
+                document.getElementById('compassIcon').style.transform = `rotate(${-45 - state.map.gl.getBearing()}deg)`;
+            });
+            try { if (localStorage.getItem('musafir3D') === '1') toggleViewMode(true); } catch (e) {}
+            let pinchDist = 0, pinchAng = null;
+            const angle = t => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX) * 180 / Math.PI;
             const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
             mapContainer.addEventListener('touchmove', e => {
-                if (e.touches.length < 2) { pinchDist = 0; return; }
+                if (e.touches.length < 2) { pinchDist = 0; pinchAng = null; state._twisting = false; return; }
                 e.preventDefault();
                 e.stopPropagation();
                 const d = spread(e.touches);
                 if (pinchDist && d) state.map.zoomIn(Math.log2(d / pinchDist));
                 pinchDist = d;
+                const a = angle(e.touches);
+                if (pinchAng !== null) {
+                    const turn = ((a - pinchAng + 540) % 360) - 180;
+                    state._twisting = true;
+                    state.map.twist(turn);
+                    if (state.isNavigating) {
+                        if (state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)) state.navFrozenMapRotationDeg += turn;
+                        else state.manualMapRotationDeg += turn;
+                    }
+                }
+                pinchAng = a;
             }, { passive: false, capture: true });
-            ['touchend', 'touchcancel'].forEach(n => mapContainer.addEventListener(n, () => { pinchDist = 0; }, { capture: true }));
+            ['touchend', 'touchcancel'].forEach(n => mapContainer.addEventListener(n, () => { pinchDist = 0; pinchAng = null; state._twisting = false; }, { capture: true }));
             let holdTimer = null;
             let startPt = null;
 
@@ -2671,7 +2732,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     state._navTouchPan = { x: touch.clientX, y: touch.clientY };
                     const currentMapRotation = state.navFreePan && Number.isFinite(state.navFrozenMapRotationDeg)
                         ? state.navFrozenMapRotationDeg : -state.renderHeading;
-                    const mapRotation = currentMapRotation * Math.PI / 180;
+                    const mapRotation = 0 * currentMapRotation;
                     const localX = Math.cos(mapRotation) * dx + Math.sin(mapRotation) * dy;
                     const localY = -Math.sin(mapRotation) * dx + Math.cos(mapRotation) * dy;
                     if (Math.hypot(dx, dy) > 0.5 && state.map) {
@@ -2786,6 +2847,23 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
         function goDroppedPinDirect(lat, lng) {
             if (state.destMarker) state.map.closePopup();
             selectDestination({ name: t('dropped_pin'), city: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng });
+        }
+
+        function toggleViewMode(on) {
+            if (!state.map) return;
+            const use3D = typeof on === 'boolean' ? on : !state.map.is3D;
+            state.map.set3D(use3D);
+            document.getElementById('viewModeBtn').textContent = use3D ? '2D' : '3D';
+            try { localStorage.setItem('musafir3D', use3D ? '1' : '0'); } catch (e) {}
+        }
+
+        function resetNorth() {
+            if (!state.map) return;
+            if (state.isNavigating) {
+                enableNavFreePan(true);
+                state.navFrozenMapRotationDeg = 0;
+            }
+            state.map.setBearing(0);
         }
 
         function recenterMap() {
@@ -3096,8 +3174,8 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                         ? state.navFrozenMapRotationDeg
                         : liveMapRotation).toFixed(2);
                     const mapRotTransform = `rotate(${mapRotDeg}deg)`;
-                    if (rotatorEl && rotatorEl.style.transform !== mapRotTransform) {
-                        rotatorEl.style.transform = mapRotTransform;
+                    if (state.map && !state._twisting) {
+                        state.map.setBearing(-mapRotDeg);
                     }
                     // Marker arrow keeps its geographic bearing in the map's
                     // unrotated coordinate space. The parent map rotation then
@@ -3125,7 +3203,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     updateSmoothHudReadouts(dtSec);
                 } else {
                     if (rotatorEl && rotatorEl.style.transform !== 'rotate(0deg)') {
-                        rotatorEl.style.transform = 'rotate(0deg)';
+                        /* luar navigasi: kekalkan putaran manual */
                     }
                     if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
                 }
@@ -4403,7 +4481,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (!state.isNavigating) {
                 state.routeOptions.forEach((opt, idx) => {
                     if (idx !== state.selectedRouteIdx) {
-                        const alt = L.polyline(opt.polyCoords, { renderer: state.routeRenderer, color: '#a9a3c9', weight: 5, opacity: 0.85 }).addTo(state.map);
+                        const alt = L.polyline(opt.polyCoords, { renderer: state.routeRenderer, color: '#9bbcab', weight: 5, opacity: 0.85 }).addTo(state.map);
                         alt._musafirBaseWeight = 5;
                         alt._musafirBaseZoom = state.map.getZoom();
                         state.altRouteLines.push(alt);
@@ -4415,7 +4493,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 // A wider route corridor makes ordinary straight travel easier to read
                 // without suggesting a specific left/right lane. The route geometry still
                 // follows the selected maneuver at junctions, bends and exits.
-                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#7b5cff', casing: '#3d27a8', weight: 9, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
+                state.routeLine = L.polyline(state.activeRoute.polyCoords, { renderer: state.routeRenderer, color: '#16d672', casing: '#05703f', weight: 9, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(state.map);
                 state.routeLine._musafirBaseWeight = 9;
                 state.routeLine._musafirBaseZoom = state.map.getZoom();
                 if (!state.isNavigating) state.map.fitBounds(state.routeLine.getBounds(), { padding: [70, 140] });
@@ -4820,6 +4898,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             state._pendingPinchZoom = null;
             state.manualMapRotationDeg = 0;
             state.navFrozenMapRotationDeg = null;
+            if (state.map) state.map.setBearing(0);
             // Touch zoom remains disabled; zoom is handled by the dedicated +/- controls.
             if (state.map && state.map.dragging) state.map.dragging.enable();
             state.offRouteStrikes = 0;
@@ -5978,5 +6057,22 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             }
         });
     </script>
+<script>
+(function(){
+  const modal=document.getElementById('settingsModal'), grid=document.getElementById('settingsCategoryGrid');
+  const groups=[['Umum','General',['general','map','navigation','voice']],['Solat dan peringatan','Prayer and reminders',['prayer','notifications']],['Sistem','System',['performance','privacy','diagnostics','about']]];
+  const heads=groups.map(([ms,en,keys])=>{const h=document.createElement('div');h.className='set-group';h.dataset.ms=ms;h.dataset.en=en;h.textContent=ms;grid.appendChild(h);
+    keys.forEach((k,i)=>{const b=grid.querySelector('[data-settings-category="'+k+'"]');b.classList.toggle('last',i===keys.length-1);grid.appendChild(b);});return h;});
+  const back=document.createElement('button');back.type='button';back.id='settingsBack';back.setAttribute('aria-label','Kembali');back.innerHTML='<i class="fa-solid fa-chevron-left"></i>';
+  const title=modal.querySelector('h3').closest('div.flex');title.prepend(back);
+  const top=()=>{modal.firstElementChild.scrollTop=0;};
+  back.onclick=()=>{modal.classList.remove('detail');top();};
+  grid.addEventListener('click',e=>{if(e.target.closest('[data-settings-category]')){modal.classList.add('detail');top();}});
+  const open=window.openSettingsModal;
+  window.openSettingsModal=function(){modal.classList.remove('detail');open.apply(this,arguments);
+    const lang=document.getElementById('settingsLangBtn');const ms=!lang||lang.textContent!=='English';
+    heads.forEach(h=>h.textContent=ms?h.dataset.ms:h.dataset.en);top();};
+})();
+</script>
 </body>
 </html>
