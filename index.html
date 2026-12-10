@@ -41,8 +41,8 @@
 /* MapLibre GL engine: menyediakan API L.* yang digunakan oleh MusafirNav */
 (function(){
 const STYLE=d=>{
-  const c=d?{bg:'#1b2333',water:'#10304a',green:'#1d3430',road:'#3a465c',case:'#141a27',main:'#56647f',hw:'#8a7438',text:'#c8d3e6',halo:'#141a27'}
-           :{bg:'#eef1f4',water:'#a9daf5',green:'#cfecc4',road:'#ffffff',case:'#ccd3dc',main:'#ffffff',hw:'#ffd866',text:'#44505f',halo:'#ffffff'};
+  const c=d?{bg:'#0f172a',water:'#0c3650',green:'#0b3b30',road:'#273449',case:'#0b1120',main:'#3f4f68',hw:'#9a7426',text:'#d1fae5',halo:'#0f172a'}
+           :{bg:'#f1f5f9',water:'#bae6fd',green:'#d1fae5',road:'#ffffff',case:'#cbd5e1',main:'#ffffff',hw:'#fcd34d',text:'#334155',halo:'#ffffff'};
   const v=(id,type,layer,paint,x={})=>({id,type,source:'omt','source-layer':layer,paint,...x});
   const W=(a,b,e=0)=>['interpolate',['exponential',1.5],['zoom'],10,a+e*.4,18,b+e];
   const round={'line-cap':'round','line-join':'round'};
@@ -51,7 +51,7 @@ const STYLE=d=>{
   const font=['Noto Sans Bold'],text={'text-color':c.text,'text-halo-color':c.halo,'text-halo-width':1.8};
   const name=['coalesce',['get','name:latin'],['get','name']];
   const roads=[road('minor',['minor','service'],c.road,.5,14,12),road('mid',['secondary','tertiary'],c.main,1.5,20,9),
-    road('major',['primary','trunk'],d?c.main:'#ffeaa6',2,23,6),road('hw',['motorway'],c.hw,2.5,25,5)];
+    road('major',['primary','trunk'],d?c.main:'#fef3c7',2,23,6),road('hw',['motorway'],c.hw,2.5,25,5)];
   return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
     layers:[{id:'bg',type:'background',paint:{'background-color':c.bg}},
@@ -92,7 +92,7 @@ class MapShim{
   set3D(on){this.is3D=on;this.gl.jumpTo({pitch:on?55:0});this._buildings();}
   _buildings(){const g=this.gl;if(!this.ready||!g.getSource('omt'))return;
     if(!g.getLayer('b3d'))g.addLayer({id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:14,
-      paint:{'fill-extrusion-color':this.dark?'#2c374d':'#d9dde3','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-opacity':.7}});
+      paint:{'fill-extrusion-color':this.dark?'#1e293b':'#dbe4ea','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-opacity':.7}});
     g.setLayoutProperty('b3d','visibility',this.is3D?'visible':'none');}
   panTo(p){this.gl.jumpTo({center:LL(p)});}
   panBy(v){this.gl.panBy(v,{duration:0});}
@@ -118,7 +118,10 @@ class MarkerShim{
     this.pos=LL(p);this._paint(o.icon);
     this.m=new maplibregl.Marker({element:this.el,anchor:'top-left',offset:this._offset(),rotationAlignment:this.flat?'map':'viewport',pitchAlignment:this.flat?'map':'viewport'}).setLngLat(this.pos);
   }
-  _paint(i){this.icon=i||{};const [w,h]=this.icon.iconSize||[24,24];
+  _paint(i){i=i||{};const z=i.iconSize||[];
+    // Ikon POI bulat -> pin: hujung pin berada tepat pada koordinat
+    if(z[0]===32&&z[1]===32)i={...i,iconSize:[32,42],iconAnchor:[16,42],html:'<div style="position:relative;width:32px;height:42px"><div style="position:absolute;left:10px;top:28px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:14px solid #fff;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))"></div><div style="position:relative">'+i.html+'</div></div>'};
+    this.icon=i;const [w,h]=this.icon.iconSize||[24,24];
     this.el.style.width=w+'px';this.el.style.height=h+'px';this.el.innerHTML=this.icon.html||'';
     if(this.icon.className)this.icon.className.split(/\s+/).forEach(c=>c&&this.el.classList.add(c));}
   _offset(){const [w,h]=this.icon.iconSize||[24,24],a=this.icon.iconAnchor||[w/2,h/2];return [-a[0],-a[1]];}
@@ -698,6 +701,8 @@ window.L={map:id=>new MapShim(id),marker:(p,o)=>new MarkerShim(p,o),divIcon:o=>o
     </style>
 <style>
 .maplibregl-popup{z-index:30}
+#map .maplibregl-marker{position:absolute!important;left:0;top:0;margin:0;line-height:0}
+#map .maplibregl-marker i{line-height:1}
 .maplibregl-popup-content{background:#fff;color:#0f172a;border-radius:14px;padding:14px}
 html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 .maplibregl-popup-tip{display:none}
@@ -6072,6 +6077,43 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
   window.openSettingsModal=function(){modal.classList.remove('detail');open.apply(this,arguments);
     const lang=document.getElementById('settingsLangBtn');const ms=!lang||lang.textContent!=='English';
     heads.forEach(h=>h.textContent=ms?h.dataset.ms:h.dataset.en);top();};
+})();
+</script>
+<script>
+/* EV: gabung data rasmi MEVnet (PLANMalaysia) dengan OpenStreetMap */
+(function(){
+  const URL_Q='https://gisdev.planmalaysia.gov.my/server/rest/services/Hosted/MEVnet_EVCB/FeatureServer/0/query';
+  async function mevnet(lat,lng,radius){
+    const p=new URLSearchParams({where:'1=1',geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,outSR:4326,
+      distance:radius,units:'esriSRUnit_Meter',spatialRel:'esriSpatialRelIntersects',outFields:'*',resultRecordCount:200,f:'geojson'});
+    const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),15000);
+    try{
+      const r=await fetch(URL_Q+'?'+p,{signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json(); if(!Array.isArray(j.features))throw new Error('format');
+      return j.features.map(f=>{
+        const g=f.geometry; if(!g||g.type!=='Point')return null;
+        const e=Object.entries(f.properties||{});
+        if(e.some(([k,v])=>typeof v==='string'&&/cadang|propos/i.test(v)))return null;
+        const pick=re=>(e.find(([k,v])=>re.test(k)&&typeof v==='string'&&v.trim())||[])[1]||'';
+        return {name:pick(/nama|name|lokasi|premis|location|site/i)||pick(/alamat|address/i)||'Pengecas EV (MEVnet)',
+          city:[pick(/pbt|daerah|district/i),pick(/negeri|state/i)].filter(Boolean).join(', ')||'Data MEVnet',
+          lat:g.coordinates[1],lng:g.coordinates[0],operator:pick(/operator|provider|cpo|pembekal/i),
+          network:'',sockets:'',power:'',capacity:'',access:'',fee:'',openingHours:'',status:'',source:'MEVnet PLANMalaysia'};
+      }).filter(Boolean);
+    }finally{clearTimeout(t);}
+  }
+  const osm=window.searchEvChargersByArea;
+  window.searchEvChargersByArea=async function(lat,lng,radius=12000,limit=60){
+    const [a,b]=await Promise.allSettled([mevnet(lat,lng,radius),osm(lat,lng,radius,limit)]);
+    const base=b.status==='fulfilled'?b.value:{items:[],source:'none',status:'unavailable',diagnostics:''};
+    if(a.status!=='fulfilled'){console.warn('MEVnet gagal:',a.reason);showToast('Data MEVnet tidak dapat dicapai. Menunjukkan data OpenStreetMap sahaja.',4000);return base;}
+    if(!a.value.length)return base;
+    const items=[...a.value];
+    base.items.forEach(o=>{if(!items.some(m=>haversineMeters(m.lat,m.lng,o.lat,o.lng)<80))items.push(o);});
+    items.sort((x,y)=>haversineMeters(lat,lng,x.lat,x.lng)-haversineMeters(lat,lng,y.lat,y.lng));
+    return {...base,items:items.slice(0,Math.max(limit,60)),status:'found',source:'mevnet+osm'};
+  };
 })();
 </script>
 </body>
