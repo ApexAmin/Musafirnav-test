@@ -107,7 +107,7 @@ class MapShim{
       if(gl.getSource('evx')){gl.getSource('evx').setData(evData);return;}
       gl.addSource('evx',{type:'geojson',data:evData});
       gl.addLayer({id:'evx',type:'symbol',source:'evx',minzoom:11,layout:{'icon-image':'poi-ev','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':11,'text-anchor':'top','text-offset':[0,.3],'icon-anchor':'bottom','icon-offset':[0,3],'text-optional':true},
-        paint:{'text-color':this.dark?'#7dd3fc':'#075985','text-halo-color':this.dark?'#0f172a':'#fff','text-halo-width':1.8}});};
+        paint:{'text-color':this.dark?'#7dd3fc':'#065f46','text-halo-color':this.dark?'#0f172a':'#fff','text-halo-width':1.8}});};
     gl.on('style.load',drawEv);
     gl.on('moveend',async()=>{const c=gl.getCenter();
       if(gl.getZoom()<11||!window.musafirMevnet||(evAt&&haversineMeters(evAt.lat,evAt.lng,c.lat,c.lng)<6000))return;
@@ -159,7 +159,7 @@ class MapShim{
 class MarkerShim{
   constructor(p,o={}){
     this.el=document.createElement('div');
-    this.el.style.zIndex=o.zIndexOffset?20:10;this.flat=!!o.zIndexOffset;
+    this.el.style.zIndex=o.zIndexOffset?20:10;this.flat=false;
     this.pos=LL(p);this._paint(o.icon);
     this.m=new maplibregl.Marker({element:this.el,anchor:'top-left',offset:this._offset(),rotationAlignment:this.flat?'map':'viewport',pitchAlignment:this.flat?'map':'viewport'}).setLngLat(this.pos);
   }
@@ -817,7 +817,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
         <div class="user-gps-beacon">
             <div class="user-gps-pulse"></div>
             <div class="user-gps-rotator">
-                <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#075985" stroke="#075985" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#38bdf8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#0284c7"/></svg>
+                <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#065f46" stroke="#065f46" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#10b981" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#059669"/></svg>
             </div>
         </div>
     </div>
@@ -1321,6 +1321,16 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 </section>
 
                 <section data-settings-panel="voice" class="settings-panel hidden space-y-3">
+                    <div class="p-3 rounded-2xl bg-white/10 space-y-2">
+                        <label for="ttsSelect" class="block text-xs font-black">Suara dan bahasa navigasi</label>
+                        <select id="ttsSelect" class="w-full rounded-xl p-3 text-sm bg-slate-800 text-white">
+                            <option value="phone">Suara telefon (ikut bahasa app)</option>
+                            <option value="id_ID-news_tts-medium">Piper: Bahasa Indonesia (paling hampir Melayu)</option>
+                            <option value="en_US-hfc_female-medium">Piper: English</option>
+                        </select>
+                        <div id="ttsStatus" class="text-[11px] opacity-70">Piper muat turun kira-kira 60 MB sekali sahaja. Guna Wi-Fi.</div>
+                        <button type="button" id="ttsTest" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">Uji suara</button>
+                    </div>
                     <div class="settings-section-title"><i class="fa-solid fa-volume-high"></i><span data-settings-label="voice">Voice & Audio</span></div>
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-sky-500/15 text-sky-300"><i class="fa-solid fa-microphone-lines"></i></div><div><div data-i18n="set_voice_title" class="text-xs font-extrabold text-white">Voice Guidance (TTS)</div><div data-i18n="set_voice_sub" class="text-[11px] text-emerald-200/70">Spoken turn-by-turn alerts (English)</div></div></div><button onclick="toggleVoiceGuidance()" id="settingsVoiceBtn" class="settings-value-btn">ON</button></div>
                     <p class="settings-note" data-settings-note="voice">Voice guidance uses the device speech engine when available. Check Diagnostics for speech-engine availability.</p>
@@ -2679,7 +2689,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     <div class="user-gps-beacon">
                         <div class="user-gps-pulse"></div>
                         <div id="userGpsArrowEl" class="user-gps-rotator">
-                            <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#075985" stroke="#075985" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#38bdf8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#0284c7"/></svg>
+                            <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#065f46" stroke="#065f46" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#10b981" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#059669"/></svg>
                         </div>
                     </div>
                 `,
@@ -3251,6 +3261,22 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             }
         }
 
+        // Arrow 3D: perspektif sendiri mengikut condong & putaran peta
+        function orientArrow(el) {
+            const g = state.map && state.map.gl;
+            if (!g) return;
+            if (!el.querySelector('.a3d')) {
+                const path = 'M24 3L43 43L24 34L5 43Z';
+                let h = '';
+                for (let i = 0; i < 9; i++) h += `<svg class="a3d" width="48" height="48" viewBox="0 0 48 48" style="transform:translateZ(${i * 1.5}px)">` +
+                    (i < 8 ? `<path d="${path}" fill="${i ? '#065f46' : 'rgba(0,0,0,.3)'}"/>`
+                           : `<path d="${path}" fill="#10b981" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#059669"/>`) + '</svg>';
+                el.innerHTML = h;
+            }
+            const t = `perspective(170px) rotateX(${g.getPitch().toFixed(1)}deg) rotateZ(${(state.renderHeading - g.getBearing()).toFixed(1)}deg)`;
+            if (el._t !== t) { el._t = t; el.style.transform = t; }
+        }
+
         function startSmoothMotionLoop() {
             if (state.rafId) return;
             const rotatorEl = document.getElementById('map-rotator');
@@ -3305,7 +3331,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     // unrotated coordinate space. The parent map rotation then
                     // produces the correct on-screen direction (up in Auto Rotate,
                     // and relative to the held map angle during manual pan).
-                    if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
+                    if (arrowEl) orientArrow(arrowEl);
                     if (!state.navFreePan) {
                         if (state.map) {
                             const panDist = state._lastPanLat === undefined
@@ -3329,13 +3355,79 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     if (rotatorEl && rotatorEl.style.transform !== 'rotate(0deg)') {
                         /* luar navigasi: kekalkan putaran manual */
                     }
-                    if (arrowEl) arrowEl.style.transform = `rotate(${state.renderHeading.toFixed(2)}deg)`;
+                    if (arrowEl) orientArrow(arrowEl);
                 }
 
                 state.rafId = requestAnimationFrame(tick);
             };
 
             state.rafId = requestAnimationFrame(tick);
+        }
+
+        // Carian pintar: Overpass (sekitar) + Nominatim + Photon + MEVnet
+        const nearCache = {};
+        async function smartSearch(q) {
+            let lat = state.userLat, lng = state.userLng, area = null, low = q.toLowerCase();
+            const cat = [
+                [/\b(masjid|mosque)\b/, 'Masjid', '["amenity"="place_of_worship"]["religion"="muslim"]', t => !/surau|musolla/i.test(t)],
+                [/\bsurau\b/, 'Surau', '["amenity"="place_of_worship"]["religion"="muslim"]', t => /surau|musolla/i.test(t)],
+                [/\b(ev|charger|pengecas)\b/, 'Pengecas EV', '["amenity"="charging_station"]'],
+                [/\b(r&r|rnr|rehat)\b/, 'R&R', '["highway"~"^(rest_area|services)$"]'],
+                [/\b(sekolah|school)\b/, 'Sekolah', '["amenity"="school"]'],
+                [/\b(minyak|petrol|petronas|shell)\b/, 'Stesen minyak', '["amenity"="fuel"]'],
+                [/\bhospital\b/, 'Hospital', '["amenity"="hospital"]']
+            ].find(c => c[0].test(low));
+            const json = async url => (await fetch(url, { signal: AbortSignal.timeout(9000) })).json();
+            // "masjid kuantan": pusatkan carian di tempat yang disebut
+            const rest = cat ? low.replace(cat[0], ' ').replace(/\b(di|dekat|near|berhampiran)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
+            if (rest.length > 2) {
+                try {
+                    const list = await json(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=my&limit=3&featureType=settlement&accept-language=ms,en&q=${encodeURIComponent(rest)}`);
+                    const hit = list.find(d => String(d.name || '').toLowerCase() === rest) || list.find(d => String(d.name || '').toLowerCase().includes(rest) && d.importance > 0.4);
+                    if (hit) { area = { radius: hit.addresstype === 'state' ? 150000 : 30000 }; lat = +hit.lat; lng = +hit.lon; }
+                } catch (e) {}
+            }
+            const near = async () => {
+                if (!cat) return [];
+                const key = cat[2] + lat.toFixed(2) + ',' + lng.toFixed(2);
+                if (!nearCache[key]) {
+                    const j = await fetchOverpassJson(`[out:json][timeout:20];nwr${cat[2]}(around:${area ? Math.min(area.radius, 60000) : 25000},${lat},${lng});out center tags 400;`);
+                    nearCache[key] = j.elements || (j.data && j.data.elements) || [];
+                }
+                const words = area ? [] : rest.split(' ').filter(Boolean);
+                return nearCache[key].map(e => {
+                    const g = e.tags || {};
+                    const name = g.name || g['name:ms'] || g.official_name || g.alt_name || g.loc_name || g['name:en'] || (cat[2].includes('charging') && (g.operator || g.brand)) || '';
+                    return { name, city: g['addr:city'] || g['addr:street'] || '', lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon,
+                        kind: `${g.name || ''} ${g.building || ''}` };
+                }).filter(p => Number.isFinite(p.lat) && (!cat[3] || cat[3](p.kind)) && words.every(w => p.name.toLowerCase().includes(w)));
+            };
+            const nom = async () => (await json(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=my&limit=10&addressdetails=1&accept-language=ms,en&viewbox=${lng - .4},${lat + .4},${lng + .4},${lat - .4}&q=${encodeURIComponent(q)}`))
+                .map(d => ({ name: String(d.name || '').trim(), city: d.address?.city || d.address?.town || d.address?.village || d.address?.state || 'Malaysia', lat: +d.lat, lng: +d.lon }));
+            const photon = async () => (await json(`https://photon.komoot.io/api/?limit=10&lat=${lat}&lon=${lng}&q=${encodeURIComponent(q)}`)).features
+                .filter(f => f.properties.countrycode === 'MY')
+                .map(f => ({ name: f.properties.name || '', city: f.properties.city || f.properties.district || f.properties.state || 'Malaysia', lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+            const ev = async () => cat && cat[1] === 'Pengecas EV' && window.musafirMevnet ? window.musafirMevnet(lat, lng, 25000) : [];
+            const res = await Promise.allSettled([near(), ev(), nom(), photon()]);
+            if (res.every(r => r.status === 'rejected')) throw new Error('offline');
+            const far = p => haversineMeters(lat, lng, p.lat, p.lng);
+            const all = res.flatMap(r => r.value || []).filter(p => !area || far(p) <= area.radius);
+            const named = [], blank = [];
+            all.filter(p => p.name).sort((x, y) => far(x) - far(y)).forEach(p => {
+                if (!named.some(o => haversineMeters(o.lat, o.lng, p.lat, p.lng) < (o.name.toLowerCase() === p.name.toLowerCase() ? 200 : 30))) named.push(p);
+            });
+            all.filter(p => !p.name).sort((x, y) => far(x) - far(y)).forEach(p => {
+                if (blank.length < 4 && !named.concat(blank).some(o => haversineMeters(o.lat, o.lng, p.lat, p.lng) < 100)) blank.push(p);
+            });
+            const out = named.slice(0, 15);
+            for (const p of blank.slice(0, Math.max(0, 8 - out.length))) {
+                try {
+                    const f = (await json(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}`)).features[0].properties;
+                    const road = f.street || f.name || f.locality || f.district;
+                    if (road) out.push({ ...p, name: `${cat[1]} · ${road}` });
+                } catch (e) {}
+            }
+            return out;
         }
 
         function setupSearchListener() {
@@ -3396,62 +3488,19 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                         .slice(0, 5);
 
                     showSearchMessage(state.lang === 'ms' ? 'Sedang mencari lokasi...' : 'Searching locations...');
-                    let remoteMatches = [];
                     let searchError = '';
                     searchController = new AbortController();
-
-                    // Primary: Nominatim (OpenStreetMap). Fallback: Photon when Nominatim
-                    // is unavailable, rate-limited, or returns no matching place.
-                    try {
-                        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=my&limit=7&addressdetails=1&accept-language=ms,en&q=${encodeURIComponent(q)}`;
-                        const data = await fetchJsonWithTimeout(url, 9000);
-                        remoteMatches = (Array.isArray(data) ? data : []).map(d => {
-                            const address = d.address || {};
-                            const city = address.city || address.town || address.village || address.municipality || address.county || address.state || String(d.display_name || '').split(',').slice(1, 3).join(',').trim();
-                            return {
-                                name: String(d.name || d.display_name || '').split(',')[0].trim(),
-                                city: city || 'Malaysia',
-                                lat: Number(d.lat),
-                                lng: Number(d.lon)
-                            };
-                        }).filter(d => d.name && Number.isFinite(d.lat) && Number.isFinite(d.lng));
-                    } catch (e) {
-                        searchError = e && e.name === 'AbortError' ? 'timeout' : (e && e.message ? e.message : 'network error');
-                        console.warn('Nominatim search failed:', e);
-                    }
-
-                    if (!remoteMatches.length && sequence === searchSequence && input.value.trim() === q) {
-                        try {
-                            const params = new URLSearchParams({ q, limit: '7', lang: 'ms' });
-                            if (state.gpsReady && Number.isFinite(state.userLat) && Number.isFinite(state.userLng)) {
-                                params.set('lat', String(state.userLat));
-                                params.set('lon', String(state.userLng));
-                            }
-                            const photonData = await fetchJsonWithTimeout(`https://photon.komoot.io/api/?${params.toString()}`, 9000);
-                            remoteMatches = (photonData.features || []).map(feature => {
-                                const props = feature.properties || {};
-                                const coords = feature.geometry && feature.geometry.coordinates;
-                                if (!Array.isArray(coords)) return null;
-                                const name = props.name || props.street || props.locality || props.city || props.district || '';
-                                const city = [props.city, props.state, props.country].filter(Boolean).join(', ');
-                                return { name: String(name || 'Lokasi'), city: city || 'OpenStreetMap', lat: Number(coords[1]), lng: Number(coords[0]) };
-                            }).filter(d => d && Number.isFinite(d.lat) && Number.isFinite(d.lng))
-                              .filter(d => !d.city || /malaysia/i.test(d.city));
-                        } catch (e) {
-                            console.warn('Photon fallback search failed:', e);
-                            if (!searchError) searchError = e && e.name === 'AbortError' ? 'timeout' : (e && e.message ? e.message : 'network error');
-                        }
-                    }
-
+                    let remoteMatches = [];
+                    try { remoteMatches = await smartSearch(q); }
+                    catch (e) { searchError = e && e.message ? e.message : 'network error'; }
                     if (sequence !== searchSequence || input.value.trim() !== q) return;
-
                     const seen = new Set();
                     const combined = [...localMatches, ...remoteMatches].filter(item => {
                         const key = `${Number(item.lat).toFixed(5)}:${Number(item.lng).toFixed(5)}`;
                         if (seen.has(key)) return false;
                         seen.add(key);
                         return true;
-                    }).slice(0, 7);
+                    }).slice(0, 15);
 
                     if (!combined.length) {
                         showSearchMessage(searchError
@@ -6289,5 +6338,129 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 })();
 </script>
 <style>.mn-name{position:absolute;top:100%;left:50%;transform:translateX(-50%);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11px/1.5 Inter,sans-serif;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}html.dark .mn-name{color:#e2e8f0;text-shadow:0 0 3px #0f172a,0 0 3px #0f172a}</style>
+<style>
+#userGpsArrowEl{position:relative;width:48px;height:48px;transform-style:preserve-3d!important;filter:none!important;transition:none!important;overflow:visible}
+#userGpsArrowEl .a3d{position:absolute;left:0;top:0;filter:none!important;overflow:visible}
+html:not(.dark) #settingsModal{background:rgba(255,255,255,.45)!important;backdrop-filter:none!important}
+html:not(.dark) #settingsModal>div{background:#f8fafc!important;backdrop-filter:none!important;box-shadow:0 -6px 30px rgba(15,23,42,.14)!important}
+html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsModal [class*="bg-slate-8"],html:not(.dark) #settingsModal [class*="bg-black/"],html:not(.dark) #settingsModal [class*="bg-white/"],html:not(.dark) #settingsModal .settings-category{background:#fff!important;border-color:#e2e8f0!important}
+html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
+</style>
+<script>
+(function(){
+  const sel=document.getElementById('ttsSelect'),st=document.getElementById('ttsStatus'),cache=new Map(),audio=new Audio();
+  let lib=null,ready='',gen=0,queue=Promise.resolve();
+  const say=m=>st.textContent=m;
+  const engine=()=>lib||(lib=import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm'));
+  async function prepare(v){
+    ready='';if(!v.includes('-')){say('Guna suara telefon.');return;}
+    try{say('Menyediakan suara...');const t=await engine();
+      await t.download(v,p=>{if(p.total&&sel.value===v)say('Muat turun '+Math.round(p.loaded*100/p.total)+'%');});
+      if(sel.value===v){ready=v;say('Suara Piper sedia digunakan.');}
+    }catch(e){lib=null;console.warn(e);say('Piper gagal dimuat. Suara telefon digunakan.');}
+  }
+  const phone=window.speakText, stop=window.cancelNavigationSpeech;
+  window.speakText=function(text,opts={}){
+    const v=sel.value,en=v.startsWith('en');
+    // Suara Inggeris hanya sesuai bila app dalam bahasa Inggeris
+    if(!state.voiceEnabled||!text||ready!==v||v==='phone'||en!==(state.lang==='en'))return window.mnPhone(String(text||''));
+    const clean=String(text).trim(),now=Date.now();
+    if(!opts.force&&clean===state.lastSpokenPhrase&&now-state.lastSpokenAt<(opts.cooldownMs||1500))return;
+    state.lastSpokenPhrase=clean;state.lastSpokenAt=now;
+    const g=gen;
+    queue=queue.then(async()=>{
+      if(g!==gen)return;
+      let url=cache.get(v+clean);
+      if(!url){const t=await engine();const wav=await Promise.race([t.predict({text:clean,voiceId:v}),new Promise((_,n)=>setTimeout(()=>n(new Error('lambat')),6000))]);
+        url=URL.createObjectURL(wav);cache.set(v+clean,url);
+        if(cache.size>40){const k=cache.keys().next().value;URL.revokeObjectURL(cache.get(k));cache.delete(k);}}
+      if(g!==gen)return;
+      audio.src=url;await audio.play();
+      await new Promise(r=>{audio.onended=audio.onpause=audio.onerror=r;});
+    }).catch(e=>{console.warn('Piper:',e);if(g===gen)window.mnPhone(clean);});
+  };
+  window.cancelNavigationSpeech=function(){gen++;audio.pause();queue=Promise.resolve();return stop.apply(this,arguments);};
+  sel.onchange=()=>{window.cancelNavigationSpeech();try{localStorage.setItem('musafirTts',sel.value);}catch(e){}prepare(sel.value);};
+  document.getElementById('ttsTest').onclick=()=>{const was=state.voiceEnabled;state.voiceEnabled=true;
+    audio.play().catch(()=>{});
+    window.speakText(sel.value.startsWith('en')?'In two hundred metres, turn left.':'Dalam dua ratus meter, belok kiri.',{force:true});state.voiceEnabled=was;};
+  try{const v=localStorage.getItem('musafirTts');if(v){sel.value=v;prepare(sel.value);}}catch(e){}
+})();
+</script>
+<style>#userGpsArrowEl .a3d,#userGpsArrowEl>svg{width:36px;height:36px;left:6px;top:6px}</style>
+<script>
+(function(){
+  // ---------- Helaian bertema ----------
+  function sheet(id,title){const m=document.createElement('div');m.id=id;m.className='mn-sheet hidden';
+    m.innerHTML=`<div><h3>${title}</h3><div class="body"></div><button type="button" class="done">Tutup</button></div>`;
+    m.onclick=e=>{if(e.target===m||e.target.classList.contains('done'))m.classList.add('hidden');};
+    document.body.appendChild(m);return {open:()=>m.classList.remove('hidden'),close:()=>m.classList.add('hidden'),body:m.querySelector('.body')};}
+  // ---------- Suara & bahasa ----------
+  const sel=document.getElementById('ttsSelect');
+  sel.innerHTML='<option value="ms">Bahasa Melayu (suara telefon)</option><option value="en">English (suara telefon)</option><option value="id_ID-news_tts-medium">Bahasa Melayu (Piper, loghat Indonesia)</option><option value="en_US-hfc_female-medium">English (Piper)</option>';
+  let saved;try{saved=localStorage.getItem('musafirTts');}catch(e){}
+  sel.value=saved&&saved!=='phone'?saved:(state.lang==='en'?'en':'ms');
+  const isMs=()=>sel.value==='ms'||sel.value.startsWith('id');
+  const toMs=t=>[[/Arrive at destination/gi,'anda akan tiba di destinasi'],[/Enter roundabout/gi,'masuk bulatan'],[/Make a U-turn/gi,'buat pusingan U'],[/Keep right/gi,'kekal di kanan'],[/Keep left/gi,'kekal di kiri'],[/Turn right/gi,'belok kanan'],[/Turn left/gi,'belok kiri'],[/Continue straight ahead/gi,'terus ke hadapan'],[/ onto /g,' ke '],[/\bthen in /g,'kemudian dalam '],[/\bthen /g,'kemudian '],[/\bIn (?=\d)/g,'Dalam '],[/kilometers/g,'kilometer'],[/meters/g,'meter'],[/Reached EV charging stop/g,'Tiba di hentian pengecas']].reduce((a,[r,w])=>a.replace(r,w),t);
+  const piper=window.speakText;
+  function phone(text,lang){if(typeof tryNativeApkTtsBridge==='function'&&tryNativeApkTtsBridge(text))return;
+    const sy=window.speechSynthesis;if(!sy)return;const u=new SpeechSynthesisUtterance(text),all=sy.getVoices();
+    const find=p=>all.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(p));
+    const v=lang==='ms'?(find('ms')||find('id')):(find('en-gb')||find('en'));
+    u.lang=v?v.lang:(lang==='ms'?'ms-MY':'en-US');if(v)u.voice=v;sy.speak(u);}
+  window.mnPhone=t=>{if(state.voiceEnabled&&t)phone(t,isMs()?'ms':'en');};
+  window.speakText=function(text,opts={}){
+    if(!state.voiceEnabled||!text)return;
+    const clean=isMs()?toMs(String(text).trim()):String(text).trim();
+    if(sel.value.includes('-'))return piper(clean,opts);
+    const now=Date.now();if(!opts.force&&clean===state.lastSpokenPhrase&&now-state.lastSpokenAt<(opts.cooldownMs||1500))return;
+    state.lastSpokenPhrase=clean;state.lastSpokenAt=now;phone(clean,sel.value);};
+  const pick=document.createElement('button');pick.type='button';pick.className='mn-pick';sel.style.display='none';sel.after(pick);
+  const show=()=>{pick.innerHTML=`<span>${sel.options[sel.selectedIndex].text}</span><i class="fa-solid fa-chevron-down"></i>`;};
+  const voice=sheet('voiceModal','Suara navigasi'),change=sel.onchange;
+  [...sel.options].forEach(o=>{const b=document.createElement('button');b.type='button';b.className='mn-opt';b.textContent=o.text;b.dataset.v=o.value;
+    b.onclick=()=>{sel.value=o.value;if((state.lang!=='en')!==isMs())toggleLanguage();change();show();mark();voice.close();};voice.body.appendChild(b);});
+  const mark=()=>voice.body.querySelectorAll('.mn-opt').forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value));
+  pick.onclick=()=>{mark();voice.open();};show();
+  if((state.lang!=='en')!==isMs())toggleLanguage();
+  // ---------- Tapis mercu tanda ----------
+  const G=[['Ibadat',['mosque','church','temple'],'#059669'],['Makan',['food'],'#92400e'],['Minyak dan EV',['fuel','ev'],'#0ea5e9'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
+  let off=[],navMin=false,base=null;
+  try{const c=JSON.parse(localStorage.getItem('musafirLayers'));off=c.off;navMin=c.navMin;}catch(e){}
+  const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Ibadat','Minyak dan EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
+  let last='';
+  function apply(){const g=state.map&&state.map.gl;if(!g||!g.getLayer('poi'))return;
+    const cur=g.getLayoutProperty('poi','icon-image');if(cur[0]==='concat')base={key:cur[2],name:g.getLayoutProperty('poi','text-field')};
+    const k=shown(),sig=k.join();
+    if(cur[0]==='concat'||sig!==last){last=sig;
+      g.setLayoutProperty('poi','text-field',['match',base.key,k,base.name,'']);
+      g.setLayoutProperty('poi','icon-image',['match',base.key,k,['concat','poi-',base.key],'']);}
+    const ev=k.includes('ev')?'visible':'none';if(g.getLayer('evx')&&(g.getLayoutProperty('evx','visibility')||'visible')!==ev)g.setLayoutProperty('evx','visibility',ev);}
+  const save=()=>{try{localStorage.setItem('musafirLayers',JSON.stringify({off,navMin}));}catch(e){}apply();};
+  const lay=sheet('layerModal','Mercu tanda pada peta');
+  function draw(){lay.body.innerHTML='<div class="row"><button type="button" class="mn-opt" data-all="1">Semua</button><button type="button" class="mn-opt" data-all="0">Tiada</button></div>'
+    +G.map(g=>`<button type="button" class="mn-opt ${off.includes(g[0])?'':'on'}" data-g="${g[0]}"><b style="background:${g[2]}"></b>${g[0]}</button>`).join('')
+    +`<button type="button" class="mn-opt ${navMin?'on':''}" data-nav="1">Minimum semasa navigasi</button>`;}
+  lay.body.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+    if(d.all!==undefined)off=d.all==='1'?[]:G.map(g=>g[0]);else if(d.g)off=off.includes(d.g)?off.filter(x=>x!==d.g):[...off,d.g];else navMin=!navMin;draw();save();};
+  const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label','Tapis mercu tanda');
+  btn.className='w-11 h-11 rounded-full glass-panel shadow-lg flex items-center justify-center';btn.innerHTML='<i class="fa-solid fa-layer-group"></i>';
+  btn.onclick=()=>{draw();lay.open();};document.getElementById('mapViewControls').appendChild(btn);
+  state.map&&state.map.gl.on('idle',apply);
+  window.addEventListener('load',()=>setTimeout(()=>{if(state.map&&!last){state.map.gl.on('idle',apply);apply();}},1500));
+})();
+</script>
+<style>
+.mn-sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.35)}
+.mn-sheet.hidden{display:none}
+.mn-sheet>div{width:100%;max-width:32rem;max-height:80vh;overflow:auto;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));background:#f8fafc;color:#0f172a}
+.mn-sheet h3{font-weight:800;margin-bottom:10px}.mn-sheet .row{display:flex;gap:8px}
+.mn-opt,.mn-pick,.mn-sheet .done{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 14px;margin-bottom:6px;border-radius:14px;font-size:13px;font-weight:700;text-align:left}
+.mn-opt{background:#fff;border:1px solid #e2e8f0}.mn-opt.on{background:#d1fae5;border-color:#10b981;color:#065f46}
+.mn-opt.on::after{content:"✓";margin-left:auto}.mn-opt b{width:12px;height:12px;border-radius:50%}
+.mn-pick{justify-content:space-between;background:rgba(16,185,129,.15);border:1px solid #10b981}
+.mn-sheet .done{justify-content:center;background:#059669;color:#fff;margin:6px 0 0}
+html.dark .mn-sheet>div{background:#0f172a;color:#e2e8f0}html.dark .mn-opt{background:#1e293b;border-color:#334155}html.dark .mn-opt.on{background:#064e3b;border-color:#10b981;color:#d1fae5}
+</style>
 </body>
 </html>
