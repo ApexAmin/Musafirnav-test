@@ -42,7 +42,7 @@
 (function(){
 const STYLE=d=>{
   const c=d?{bg:'#0f172a',water:'#0c3650',green:'#0b3b30',road:'#273449',case:'#0b1120',main:'#3f4f68',hw:'#9a7426',text:'#d1fae5',halo:'#0f172a'}
-           :{bg:'#f1f5f9',water:'#bae6fd',green:'#d1fae5',road:'#86efac',case:'#ffffff',main:'#34c76f',hw:'#16a34a',text:'#334155',halo:'#ffffff'};
+           :{bg:'#f1f5f9',water:'#bae6fd',green:'#d1fae5',road:'#cbd5e1',case:'#ffffff',main:'#94a3b8',hw:'#64748b',text:'#334155',halo:'#ffffff'};
   const v=(id,type,layer,paint,x={})=>({id,type,source:'omt','source-layer':layer,paint,...x});
   const W=(a,b,e=0)=>['interpolate',['exponential',1.5],['zoom'],10,a+e*.4,18,b+e];
   const round={'line-cap':'round','line-join':'round'};
@@ -51,7 +51,7 @@ const STYLE=d=>{
   const font=['Noto Sans Bold'],text={'text-color':c.text,'text-halo-color':c.halo,'text-halo-width':1.8};
   const name=['coalesce',['get','name:latin'],['get','name']];
   const roads=[road('minor',['minor','service'],c.road,.5,14,12),road('mid',['secondary','tertiary'],c.main,1.5,20,9),
-    road('major',['primary','trunk'],d?c.main:'#22b35e',2,23,6),road('hw',['motorway'],c.hw,2.5,25,5)];
+    road('major',['primary','trunk'],d?c.main:'#8493a9',2,23,6),road('hw',['motorway'],c.hw,2.5,25,5)];
   return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
     layers:[{id:'bg',type:'background',paint:{'background-color':c.bg}},
@@ -192,8 +192,7 @@ class LineShim{
   constructor(pts,o){this.pts=pts;this.options={...o};this.id='rt'+(++uid);}
   _data(){return{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:this.pts.map(LL)}};}
   addTo(map){this._map=map;map.lines.add(this);if(map.ready)this._draw();return this;}
-  _draw(){const gl=this._map.gl,id=this.id;let o=this.options;
-    if(!this._map.dark&&o.color==='#16d672')o={...o,color:'#065f46',casing:'#ffffff'};if(gl.getSource(id))return;
+  _draw(){const gl=this._map.gl,id=this.id;let o=this.options;if(gl.getSource(id))return;
     gl.addSource(id,{type:'geojson',data:this._data()});
     const layout={'line-cap':'round','line-join':'round'};
     if(o.weight>=4)gl.addLayer({id:id+'c',type:'line',source:id,layout,paint:{'line-color':o.casing||'#fff','line-width':o.weight+3,'line-opacity':o.opacity}});
