@@ -91,12 +91,10 @@ class MapShim{
     const FA='900 24px "Font Awesome 6 Free"';
     const paintIcon=([glyph,color])=>{const c=document.createElement('canvas');c.width=56;c.height=72;const x=c.getContext('2d'),d3=this.is3D;
       if(d3){x.beginPath();x.ellipse(28,66,13,4.5,0,0,Math.PI*2);x.fillStyle='rgba(0,0,0,.35)';x.fill();}
-      // gaya pin sama macam pin EV: bulatan, tepi putih, hujung tajam
-      
-      x.beginPath();x.moveTo(17,44);x.lineTo(39,44);x.lineTo(28,66);x.closePath();x.fillStyle='#fff';x.fill();
-      x.beginPath();x.arc(28,27,23,0,Math.PI*2);x.fillStyle=color;x.fill();
-      
-      x.beginPath();x.arc(28,27,23,0,Math.PI*2);x.lineWidth=3;x.strokeStyle='#fff';x.stroke();
+      const pin=dx=>{x.beginPath();x.moveTo(28+dx,66);x.bezierCurveTo(22+dx,54,5+dx,43,5+dx,27);x.arc(28+dx,27,23,Math.PI,0);x.bezierCurveTo(51+dx,43,34+dx,54,28+dx,66);x.closePath();};
+      pin(4);x.fillStyle=color;x.fill();x.fillStyle='rgba(0,0,0,.4)';x.fill();
+      pin(0);x.fillStyle=color;x.fill();x.lineWidth=2.5;x.strokeStyle='#fff';x.stroke();
+      x.save();x.clip();x.fillStyle='rgba(0,0,0,.16)';x.fillRect(28,0,28,72);x.restore();
       if(document.fonts.check(FA,glyph)){x.fillStyle='#fff';x.font=FA;x.textAlign='center';x.textBaseline='middle';x.fillText(glyph,28,28);}
       return x.getImageData(0,0,56,72);};
     this.repaintIcons=()=>gl.listImages().forEach(id=>{const i=ICONS[id.replace('poi-','')];if(id.startsWith('poi-')&&i)gl.updateImage(id,paintIcon(i));});
@@ -166,8 +164,11 @@ class MarkerShim{
     this.m=new maplibregl.Marker({element:this.el,anchor:'top-left',offset:this._offset(),rotationAlignment:this.flat?'map':'viewport',pitchAlignment:this.flat?'map':'viewport'}).setLngLat(this.pos);
   }
   _paint(i){i=i||{};const z=i.iconSize||[];
-    // Ikon POI bulat -> pin: hujung pin berada tepat pada koordinat
-    if(z[0]===32&&z[1]===32)i={...i,iconSize:[32,42],iconAnchor:[16,42],html:'<div class="mn-pin" style="position:relative;width:32px;height:42px"><div style="position:absolute;left:10px;top:28px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:14px solid #fff;"></div><div style="position:relative">'+i.html+'</div></div>'};
+    // Pin 3D (dua rona + tebal) untuk hasil scan
+    if(z[0]===32&&z[1]===32){const h=i.html||'',m=h.match(/bg-([a-z]+)-\d/),f=(h.match(/<i [^>]*class="([^"]*)"/)||[])[1]||'fa-solid fa-location-dot';
+      const col={emerald:'#059669',green:'#16a34a',teal:'#0d9488',sky:'#0ea5e9',blue:'#2563eb',cyan:'#0891b2',amber:'#d97706',orange:'#ea580c',violet:'#7c3aed',purple:'#7c3aed',indigo:'#4f46e5',rose:'#e11d48',red:'#dc2626'}[m&&m[1]]||'#059669';
+      const d='M22 55C17 44 3 35 3 21a19 19 0 1138 0C41 35 27 44 22 55Z';
+      i={...i,iconSize:[44,58],iconAnchor:[22,55],html:`<div class="mn-pin" style="position:relative;width:44px;height:58px"><svg width="48" height="58" viewBox="0 0 48 58" style="position:absolute;left:0;top:0"><ellipse cx="23" cy="54" rx="12" ry="3.5" fill="#000" opacity=".28"/><path d="${d}" transform="translate(4 0)" fill="${col}"/><path d="${d}" transform="translate(4 0)" fill="#000" opacity=".4"/><path d="${d}" fill="${col}" stroke="#fff" stroke-width="2"/><path d="M22 2a19 19 0 0119 19C41 35 27 44 22 55Z" fill="#000" opacity=".16"/></svg><i class="${f}" style="position:absolute;left:0;width:44px;top:12px;text-align:center;color:#fff;font-size:18px"></i></div>`};}
     this.icon=i;const [w,h]=this.icon.iconSize||[24,24];
     this.el.style.width=w+'px';this.el.style.height=h+'px';this.el.innerHTML=this.icon.html||'';
     if(this.icon.className)this.icon.className.split(/\s+/).forEach(c=>c&&this.el.classList.add(c));}
@@ -176,7 +177,7 @@ class MarkerShim{
   addTo(map){this._map=map;this.m.addTo(map.gl);return this;}
   remove(){if(this.popup)this.popup.remove();this.m.remove();this._map=null;return this;}
   setLatLng(p){this.pos=LL(p);this.m.setLngLat(this.pos);return this;}
-  bindPopup(html,o={}){
+  bindPopup(html,o={}){this.html=html;
     const [w,h]=this.icon.iconSize||[24,24],a=this.icon.iconAnchor||[w/2,h/2];
     this.popup=new maplibregl.Popup({closeButton:o.closeButton!==false,maxWidth:(o.maxWidth||260)+30+'px',focusAfterOpen:false,
       offset:{bottom:[w/2,-4],top:[w/2,h+4],left:[w+4,h/2],right:[-4,h/2],'bottom-left':[w/2,-4],'bottom-right':[w/2,-4],'top-left':[w/2,h+4],'top-right':[w/2,h+4],center:[0,0]}})
@@ -754,7 +755,9 @@ window.L={map:id=>new MapShim(id),marker:(p,o)=>new MarkerShim(p,o),divIcon:o=>o
 .is3d .mn-pin::before{content:"";position:absolute;left:5px;bottom:-4px;width:22px;height:8px;border-radius:50%;background:rgba(0,0,0,.35);opacity:.7}
 
 .user-gps-rotator svg{transition:filter .4s}
-.is3d .user-gps-rotator svg{filter:drop-shadow(0 3px 0 rgba(0,0,0,.25))}
+.mn-layer{display:none;pointer-events:none}
+.is3d .mn-layer{display:block}
+.is3d .maplibregl-marker:has(#userGpsArrowEl),.is3d .maplibregl-marker:has(#userGpsArrowEl) *:not(svg):not(svg *){transform-style:preserve-3d}
 #map .maplibregl-marker{position:absolute!important;left:0;top:0;margin:0;line-height:0}
 #map .maplibregl-marker i{line-height:1}
 .maplibregl-popup-content{background:#fff;color:#0f172a;border-radius:14px;padding:14px}
@@ -814,9 +817,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
         <div class="user-gps-beacon">
             <div class="user-gps-pulse"></div>
             <div class="user-gps-rotator">
-                <svg width="42" height="42" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M24 5L40 41L24 33L8 41L24 5Z" fill="#27b4f5" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
-                </svg>
+                <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#075985" stroke="#075985" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#38bdf8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#0284c7"/></svg>
             </div>
         </div>
     </div>
@@ -2678,9 +2679,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     <div class="user-gps-beacon">
                         <div class="user-gps-pulse"></div>
                         <div id="userGpsArrowEl" class="user-gps-rotator">
-                            <svg width="42" height="42" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M24 5L40 41L24 33L8 41L24 5Z" fill="#10b981" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round"/>
-                            </svg>
+                            <svg width="48" height="52" viewBox="0 0 48 52"><ellipse cx="24" cy="45" rx="17" ry="5" fill="#000" opacity=".25"/><path d="M24 3L43 43L24 34L5 43Z" transform="translate(0 6)" fill="#075985" stroke="#075985" stroke-width="3" stroke-linejoin="round"/><path d="M24 3L43 43L24 34L5 43Z" fill="#38bdf8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#0284c7"/></svg>
                         </div>
                     </div>
                 `,
@@ -2715,6 +2714,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 e.preventDefault();
                 e.stopPropagation();
                 const d = spread(e.touches);
+                if (pinchDist && d) state._userZoomAt = performance.now();
                 if (pinchDist && d) state.map.zoomIn(Math.log2(d / pinchDist));
                 pinchDist = d;
                 const a = angle(e.touches);
@@ -3188,6 +3188,69 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (remDistEl) remDistEl.textContent = formatDistance(remainDist);
         }
 
+        // Snap ke garisan jalan; lepaskan bila keluar (susur / jalan lain)
+        function navTarget(now) {
+            const lat = state.userLat, lng = state.userLng;
+            const key = `${lat},${lng}`;
+            const last = state._fix;
+            if (!last || last.key !== key) {
+                if (last && now - last.t > 200) {
+                    const v = haversineMeters(last.lat, last.lng, lat, lng) / ((now - last.t) / 1000);
+                    if (v < 60) state._speed = (state._speed || 0) * 0.5 + v * 0.5;
+                }
+                state._fix = { key, lat, lng, t: now };
+            } else if (now - last.t > 3500) state._speed = 0;
+            const raw = { lat, lng, hdg: state.userHeading };
+            const r = state.activeRoute;
+            state._snap = null;
+            if (!state.isNavigating || state.isRerouting || !r || !r.polyCoords || r.polyCoords.length < 2) return raw;
+            const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, p = r.polyCoords, cum = r.cumMeters || [];
+            const done = state.smoothProgressMeters || 0;
+            let best = null;
+            for (let i = 0; i < p.length - 1; i++) {
+                if (cum.length && (cum[i + 1] < done - 150 || cum[i] > done + 600)) continue;
+                const ax = (p[i][1] - lng) * kx, ay = (p[i][0] - lat) * ky;
+                const dx = (p[i + 1][1] - p[i][1]) * kx, dy = (p[i + 1][0] - p[i][0]) * ky;
+                const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+                const d = Math.hypot(ax + u * dx, ay + u * dy);
+                if (!best || d < best.d) best = { d, i, lat: p[i][0] + (p[i + 1][0] - p[i][0]) * u, lng: p[i][1] + (p[i + 1][1] - p[i][1]) * u };
+            }
+            if (!best || best.d > 28) return raw;
+            // titik ~25 m di hadapan supaya arah stabil di jalan lurus
+            let j = best.i + 1;
+            while (j < p.length - 1 && haversineMeters(best.lat, best.lng, p[j][0], p[j][1]) < 25) j++;
+            const hdg = (calculateBearing(best.lat, best.lng, p[j][0], p[j][1]) + 360) % 360;
+            const diff = Math.abs(((state.userHeading - hdg + 540) % 360) - 180);
+            if (state._speed > 3 && diff > 40) return raw;
+            state._snap = best;
+            return { lat: best.lat, lng: best.lng, hdg };
+        }
+
+        // Zoom ikut kelajuan
+        function navAutoZoom(now, dtSec) {
+            build3DArrow();
+            if (!state.isNavigating || state.navFreePan || state._twisting || !state.map) return;
+            if (now - (state._userZoomAt || -1e9) < 12000) return;
+            const kmh = (state._speed || 0) * 3.6;
+            const target = Math.max(15.5, Math.min(18, 18 - (kmh - 15) * 0.032));
+            const z = state.map.getZoom();
+            if (Math.abs(target - z) > 0.03) state.map.zoomIn((target - z) * Math.min(1, dtSec * 1.2));
+        }
+
+        // Arrow 3D sebenar: lapisan bertindan mengikut perspektif peta
+        function build3DArrow() {
+            const el = document.getElementById('userGpsArrowEl');
+            const svg = el && el.querySelector('svg');
+            return;
+            for (let i = 0; i < 7; i++) {
+                const c = svg.cloneNode(true);
+                c.classList.add('mn-layer');
+                c.style.cssText = `position:absolute;left:${svg.offsetLeft}px;top:${svg.offsetTop}px;width:${svg.clientWidth}px;height:${svg.clientHeight}px;transform:translateZ(${i * 1.6}px)`;
+                if (i < 6) c.querySelectorAll('[fill]').forEach(n => { if (n.getAttribute('fill') !== 'none') n.setAttribute('fill', '#0369a1'); });
+                el.appendChild(c);
+            }
+        }
+
         function startSmoothMotionLoop() {
             if (state.rafId) return;
             const rotatorEl = document.getElementById('map-rotator');
@@ -3214,9 +3277,11 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 // Keep enough responsiveness for turns while reducing visible stepping.
                 const posAlpha = smoothFactor(dtSec, state.isNavigating ? 8.5 : 9);
                 const rotAlpha = smoothFactor(dtSec, state.isNavigating ? 5.5 : 8);
-                state.renderLat += (state.userLat - state.renderLat) * posAlpha;
-                state.renderLng += (state.userLng - state.renderLng) * posAlpha;
-                state.renderHeading = lerpAngle(state.renderHeading, state.userHeading, rotAlpha);
+                const aim = navTarget(now);
+                state.renderLat += (aim.lat - state.renderLat) * posAlpha;
+                state.renderLng += (aim.lng - state.renderLng) * posAlpha;
+                state.renderHeading = lerpAngle(state.renderHeading, aim.hdg, rotAlpha);
+                navAutoZoom(now, dtSec);
 
                 if (state.userMarker && state.map && state.map.hasLayer(state.userMarker)) {
                     state.userMarker.setLatLng([state.renderLat, state.renderLng]);
@@ -4276,7 +4341,9 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const routeTimeout = setTimeout(() => routeController.abort(), 12000);
             try {
                 const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=true`;
-                const res = await fetch(url, { signal: routeController.signal });
+                const moving = isActiveReroute && state._speed > 2;
+                let res = await fetch(moving ? url + `&bearings=${Math.round((state.userHeading + 360) % 360) % 360},60` + ';'.repeat(coords.split(';').length - 1) : url, { signal: routeController.signal });
+                if (!res.ok && moving) res = await fetch(url, { signal: routeController.signal });
                 if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
                 const data = await res.json();
                 const validRoutes = (Array.isArray(data.routes) ? data.routes : []).filter(route =>
@@ -4317,6 +4384,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 }];
             }
 
+            if (isActiveReroute) routes.sort((a, b) => a.distance - b.distance);
             state.routeOptions = routes.slice(0, 3).map((r, idx) => buildParsedRoute(r, idx));
             state.selectedRouteIdx = 0;
             state.activeRoute = state.routeOptions[0];
@@ -4574,7 +4642,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 startIdx++;
             }
 
-            const currentPt = [state.userLat, state.userLng];
+            const currentPt = state._snap ? [state._snap.lat, state._snap.lng] : [state.userLat, state.userLng];
             const remainingCoords = [currentPt, ...route.polyCoords.slice(startIdx)];
             if (remainingCoords.length >= 2) {
                 state.routeLine.setLatLngs(remainingCoords);
@@ -4831,7 +4899,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 
             const distOff = distanceToActiveRouteMeters(state.userLat, state.userLng);
             const accuracyAllowance = Number.isFinite(state.gpsAccuracy) ? Math.min(35, Math.max(0, state.gpsAccuracy * 0.5)) : 0;
-            const offRouteThreshold = 55 + accuracyAllowance;
+            const offRouteThreshold = 35 + accuracyAllowance;
             if (distOff > offRouteThreshold) {
                 state.offRouteStrikes += 1;
                 if (state.offRouteStrikes >= 3) {
@@ -6171,5 +6239,55 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
   };
 })();
 </script>
+<script>
+(function(){
+  const btn=()=>document.getElementById('quickSearchTriggerBtn'), ico=()=>document.getElementById('quickSearchIcon');
+  const NONAME=/tidak direkodkan|tidak dinyatakan|unnamed|unspecified|^(pengecas ev|ev charg|charging station|stesen (transit|pengecas)|r&r$|rest area)/i;
+  let run=0, baseFilter=null;
+  function paintBtn(mode){const i=ico(),b=btn();if(!i||!b)return;
+    i.className='fa-solid text-lg '+(mode==='load'?'fa-circle-notch fa-spin':mode==='clear'?'fa-xmark':'fa-compass');
+    b.style.background=mode==='clear'?'#e11d48':'';b.setAttribute('aria-label',mode==='clear'?'Padam hasil scan':'Quick Search POI');}
+  function restoreBase(){const g=state.map&&state.map.gl;if(g&&baseFilter&&g.getLayer('poi'))g.setFilter('poi',baseFilter);}
+  // sembunyikan ikon asal di bawah pin hasil scan supaya tak bertindih
+  function hideBase(){const g=state.map.gl;if(!g.getLayer('poi'))return;baseFilter=baseFilter||g.getFilter('poi');
+    const r=.0006,polys=state.poiMarkers.map(m=>{const [x,y]=m.pos;return [[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r],[x-r,y-r]]];});
+    g.setFilter('poi',['all',baseFilter,['!',['within',{type:'MultiPolygon',coordinates:polys}]]]);}
+  const titleOf=m=>{const d=new DOMParser().parseFromString(m.html||'','text/html');const t=d.querySelector('.text-xs.font-black')||d.querySelector('.font-black.text-white');return t?t.textContent.trim():'';};
+  const dist=(a,b)=>haversineMeters(a.pos[1],a.pos[0],b.pos[1],b.pos[0]);
+  function label(m,text){let l=m.el.querySelector('.mn-name');if(!l){l=document.createElement('div');l.className='mn-name';m.el.appendChild(l);}l.textContent=text;}
+  function rename(m,old,name){if(old&&m.popup){m.html=m.html.split(escapeHtml(old)).join(escapeHtml(name));m.popup.setHTML(m.html);}label(m,name);}
+  async function tidy(id){
+    const list=state.poiMarkers.map(m=>({m,t:titleOf(m)})).sort((a,b)=>NONAME.test(a.t)-NONAME.test(b.t));
+    const keep=[];
+    list.forEach(o=>{const dup=keep.some(k=>{const d=dist(k.m,o.m);return d<(NONAME.test(o.t)?90:25)||(d<150&&k.t===o.t&&!NONAME.test(o.t));});
+      dup?o.m.remove():keep.push(o);});
+    state.poiMarkers=keep.map(o=>o.m);
+    if(!keep.length)return;
+    keep.forEach(o=>{if(!NONAME.test(o.t))label(o.m,o.t);});
+    hideBase();
+    // tanpa nama: guna nama jalan/kawasan terdekat (bukan nama rekaan)
+    for(const o of keep.filter(o=>NONAME.test(o.t)||!o.t).slice(0,20)){
+      if(id!==run)return;
+      try{const r=await fetch(`https://photon.komoot.io/reverse?lat=${o.m.pos[1]}&lon=${o.m.pos[0]}`,{signal:AbortSignal.timeout(6000)});
+        const p=(await r.json()).features?.[0]?.properties||{};
+        const near=p.street||p.name||p.locality||p.district||p.city;
+        if(near&&id===run){const kind=(o.t.split('(')[0]||'Lokasi').trim();rename(o.m,o.t,`${kind} · ${near}`);}
+      }catch(e){}
+      await new Promise(r=>setTimeout(r,350));
+    }
+  }
+  const clear=window.clearPoiMarkers;
+  window.clearPoiMarkers=function(){run++;clear();restoreBase();paintBtn(state.isScanningPoi?'load':'idle');};
+  const scan=window.runQuickSearchAction;
+  window.runQuickSearchAction=async function(type){
+    if(state.isScanningPoi)return;
+    window.clearPoiMarkers();const p=scan(type);paintBtn('load');
+    try{await p;}finally{const id=run;paintBtn(state.poiMarkers.length?'clear':'idle');if(state.poiMarkers.length)tidy(id);}
+  };
+  const toggle=window.toggleQuickSearchMenu;
+  window.toggleQuickSearchMenu=function(){if(state.isScanningPoi)return;if(state.poiMarkers.length){window.clearPoiMarkers();return;}toggle.apply(this,arguments);};
+})();
+</script>
+<style>.mn-name{position:absolute;top:100%;left:50%;transform:translateX(-50%);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 11px/1.5 Inter,sans-serif;color:#0f172a;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}html.dark .mn-name{color:#e2e8f0;text-shadow:0 0 3px #0f172a,0 0 3px #0f172a}</style>
 </body>
 </html>
