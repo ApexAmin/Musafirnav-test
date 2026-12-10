@@ -886,7 +886,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
     <div id="navTopHud" class="hud-slide-panel hidden fixed top-3 left-3 right-3 z-30 pointer-events-none">
         <div class="glass-panel rounded-3xl p-3 shadow-2xl flex items-center gap-3 pointer-events-auto">
             <div class="w-14 h-14 rounded-2xl bg-emerald-600 border border-emerald-300/60 flex items-center justify-center shrink-0 shadow-lg">
-                <i id="navManeuverIcon" class="fa-solid fa-arrow-up text-white text-2xl transition-transform duration-200"></i>
+                <span id="navManeuverIcon" class="block w-12 h-12 text-white"></span>
             </div>
             <div class="flex-1 min-w-0">
                 <div id="navStepDistance" class="text-2xl font-black text-amber-400 leading-none tabular-nums">250 m</div>
@@ -2568,20 +2568,11 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 btn.classList.toggle('ring-2', show);
                 btn.classList.toggle('ring-amber-400', show);
             }
-            if (centerOverlay) {
-                centerOverlay.classList.toggle('active', Boolean(state.isNavigating && !state.navFreePan));
-            }
-            if (state.userMarker && state.map) {
-                if (state.isNavigating && state.navFreePan) {
-                    if (!state.map.hasLayer(state.userMarker)) {
-                        state.userMarker.setLatLng([state.renderLat, state.renderLng]);
-                        state.userMarker.addTo(state.map);
-                    }
-                } else if (state.isNavigating && !state.navFreePan) {
-                    if (state.map.hasLayer(state.userMarker)) {
-                        state.map.removeLayer(state.userMarker);
-                    }
-                }
+            if (centerOverlay) centerOverlay.classList.remove('active');
+            // Satu arrow sahaja (atas peta) untuk tracking dan pan, supaya 3D sentiasa sama
+            if (state.userMarker && state.map && state.isNavigating && !state.map.hasLayer(state.userMarker)) {
+                state.userMarker.setLatLng([state.renderLat, state.renderLng]);
+                state.userMarker.addTo(state.map);
             }
         }
 
@@ -3261,20 +3252,29 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             }
         }
 
-        // Arrow 3D: perspektif sendiri mengikut condong & putaran peta
+        // Arrow 3D dilukis sendiri (unjuran SVG), tak bergantung pada CSS 3D
         function orientArrow(el) {
             const g = state.map && state.map.gl;
             if (!g) return;
-            if (!el.querySelector('.a3d')) {
-                const path = 'M24 3L43 43L24 34L5 43Z';
-                let h = '';
-                for (let i = 0; i < 9; i++) h += `<svg class="a3d" width="48" height="48" viewBox="0 0 48 48" style="transform:translateZ(${i * 1.5}px)">` +
-                    (i < 8 ? `<path d="${path}" fill="${i ? '#065f46' : 'rgba(0,0,0,.3)'}"/>`
-                           : `<path d="${path}" fill="#10b981" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 5L41 41.5L24 33.5Z" fill="#059669"/>`) + '</svg>';
-                el.innerHTML = h;
-            }
-            const t = `perspective(170px) rotateX(${g.getPitch().toFixed(1)}deg) rotateZ(${(state.renderHeading - g.getBearing()).toFixed(1)}deg)`;
-            if (el._t !== t) { el._t = t; el.style.transform = t; }
+            const pitch = Math.round(g.getPitch()), yaw = Math.round(state.renderHeading - g.getBearing());
+            const key = pitch + ',' + yaw;
+            if (el.dataset.k === key && el.querySelector('.a3x')) return;
+            el.dataset.k = key;
+            const t = pitch * Math.PI / 180, r = yaw * Math.PI / 180, H = 11 * Math.min(1, pitch / 55);
+            const P = (x, y, z) => {
+                const X = x * Math.cos(r) - y * Math.sin(r), Y = x * Math.sin(r) + y * Math.cos(r);
+                const depth = Y * Math.sin(t) + z * Math.cos(t), f = 110 / (110 - depth * Math.sin(t));
+                return [24 + X * f, 26 + (Y * Math.cos(t) - z * Math.sin(t)) * f, depth];
+            };
+            const V = [[0, -21], [19, 18], [0, 9], [-19, 18]];
+            const top = V.map(v => P(v[0], v[1], H)), base = V.map(v => P(v[0], v[1], 0));
+            const poly = (pts, fill, extra = '') => `<polygon points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="${fill}" ${extra}/>`;
+            const sides = V.map((v, i) => { const j = (i + 1) % 4; return { d: base[i][2] + base[j][2], s: poly([top[i], top[j], base[j], base[i]], i === 1 || i === 2 ? '#064e3b' : '#047857', 'stroke="#065f46" stroke-width=".8" stroke-linejoin="round"') }; })
+                .sort((p, q) => p.d - q.d).map(p => p.s).join('');
+            el.style.transform = 'none';
+            el.innerHTML = `<svg class="a3x" viewBox="0 0 48 48" style="overflow:visible">${poly(base, '#000', 'opacity=".25" transform="translate(0 3)"')}${sides}` +
+                poly([top[0], top[2], top[3]], '#34d399') + poly([top[0], top[1], top[2]], '#10b981') +
+                poly(top, 'none', 'stroke="#fff" stroke-width="2" stroke-linejoin="round"') + '</svg>';
         }
 
         function startSmoothMotionLoop() {
@@ -3340,7 +3340,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                             const panElapsed = now - (state._lastPanAt || 0);
                             // Keep the vehicle smoothly framed during navigation. Small,
                             // frequent non-animated pans avoid the visible 1.5m map jumps.
-                            if (panDist > 0.35 && panElapsed >= 45) {
+                            if (panDist > 0.05 && panElapsed >= 15) {
                                 // animate:false emits no dragstart; leave gesture tracking free
                                 // so a real finger swipe can immediately take over the map.
                                 state.map.panTo([state.renderLat, state.renderLng], { animate: false, noMoveStart: true });
@@ -4486,7 +4486,9 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     ref: step.ref || '',
                     polyStartMeters: type === 'arrive' ? totalPolyDist : bestDistOnPoly,
                     instruction: formatManeuverText(type, mod, step.name),
-                    icon: getManeuverIcon(type, mod)
+                    icon: getManeuverIcon(type, mod),
+                    lanes: step.intersections?.[0]?.lanes || null,
+                    destinations: step.destinations || ''
                 });
             });
 
@@ -4622,6 +4624,52 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 return step.modifier.includes('slight') ? 'Keep left' : 'Turn left';
             }
             return 'Continue straight ahead';
+        }
+
+        // Simbol arahan: semua anak panah bermula dari bawah
+        function maneuverArrow(type, mod) {
+            const right = mod.includes('right'), sharp = mod.includes('sharp'), slight = mod.includes('slight');
+            const line = (d, o = 1) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`;
+            const head = (x, y, a) => `<path d="M0-8L9 5H-9Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" transform="translate(${x} ${y}) rotate(${a})"/>`;
+            let body;
+            if (mod.includes('uturn')) body = line('M33 44V18a9 9 0 0 0-18 0v12') + head(15, 33, 180);
+            else if (['off ramp', 'on ramp', 'fork'].includes(type) && (right || mod.includes('left')))
+                body = line('M26 44V6', .35) + line('M26 44V34C26 24 16 22 13 14') + head(12, 11, -25);
+            else if (right || mod.includes('left')) {
+                // simpang: jalan terus samar, anak panah masuk ke simpang
+                const road = type === 'end of road' ? '' : line('M28 44V6', .35);
+                body = road + (slight ? line('M28 44V30L16 16') + head(13, 13, -42)
+                    : sharp ? line('M28 44V18L15 30') + head(12, 33, -132)
+                    : line('M28 44V28Q28 22 22 22H13') + head(10, 22, -90));
+            } else body = line('M24 44V12') + head(24, 10, 0);
+            return `<svg viewBox="0 0 48 48" width="100%" height="100%">${right && !mod.includes('uturn') ? `<g transform="matrix(-1 0 0 1 48 0)">${body}</g>` : body}</svg>`;
+        }
+
+        function renderManeuver(step) {
+            const el = document.getElementById('navManeuverIcon');
+            if (!el || !step) return;
+            const key = [step.type, step.modifier, step.destinations, JSON.stringify(step.lanes)].join();
+            if (el.dataset.key === key) return;
+            el.dataset.key = key;
+            const mod = step.modifier || '';
+            if (step.type === 'arrive') el.innerHTML = '<i class="fa-solid fa-flag-checkered text-3xl leading-[48px] block text-center"></i>';
+            else if (step.type === 'roundabout' || step.type === 'rotary') {
+                const a = mod.includes('left') ? -90 : mod.includes('right') ? 90 : 0;
+                el.innerHTML = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"><path d="M24 46V32"/><circle cx="24" cy="23" r="9" opacity=".45"/><g transform="rotate(${a} 24 23)"><path d="M24 14V7"/><path d="M17 10L24 3L31 10" stroke-linejoin="round"/></g></svg>`;
+            } else el.innerHTML = maneuverArrow(step.type, mod);
+            let box = document.getElementById('navLanes');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'navLanes';
+                document.getElementById('navStepInstruction').after(box);
+            }
+            // lane yang betul diterangkan; yang lain samar
+            const lanes = (step.lanes || []).map(l => {
+                const ind = l.valid_indication || (l.indications || []).find(i => i !== 'none') || 'straight';
+                return `<span class="${l.valid ? 'on' : ''}">${maneuverArrow('lane', ind === 'straight' ? '' : ind).replace(/<path[^>]*opacity="\.35"\/>/, '')}</span>`;
+            }).join('');
+            box.innerHTML = (lanes ? `<div class="mn-lanes">${lanes}</div>` : '') +
+                (step.destinations ? `<div class="mn-dest">Ke ${escapeHtml(step.destinations)}</div>` : '');
         }
 
         function getManeuverIcon(type, mod) {
@@ -5202,7 +5250,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 
             document.getElementById('navStepDistance').textContent = formatDistance(metrics.distToManeuver);
             document.getElementById('navStepInstruction').textContent = metrics.currentStep.instruction;
-            document.getElementById('navManeuverIcon').className = `fa-solid ${metrics.currentStep.icon} text-white text-2xl transition-transform duration-200`;
+            renderManeuver(metrics.currentStep);
 
             const nextPreviewEl = document.getElementById('navNextStepPreview');
             if (nextPreviewEl) {
@@ -6387,7 +6435,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   try{const v=localStorage.getItem('musafirTts');if(v){sel.value=v;prepare(sel.value);}}catch(e){}
 })();
 </script>
-<style>#userGpsArrowEl .a3d,#userGpsArrowEl>svg{width:36px;height:36px;left:6px;top:6px}</style>
+<style>#userGpsArrowEl{will-change:auto!important;backface-visibility:visible!important;transform-style:flat!important}#userGpsArrowEl>svg{width:42px;height:42px}</style>
 <script>
 (function(){
   // ---------- Helaian bertema ----------
@@ -6462,5 +6510,14 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
 .mn-sheet .done{justify-content:center;background:#059669;color:#fff;margin:6px 0 0}
 html.dark .mn-sheet>div{background:#0f172a;color:#e2e8f0}html.dark .mn-opt{background:#1e293b;border-color:#334155}html.dark .mn-opt.on{background:#064e3b;border-color:#10b981;color:#d1fae5}
 </style>
+<style>
+.mn-lanes{display:flex;gap:3px;margin-top:6px;overflow-x:auto}
+.mn-lanes span{width:30px;height:30px;flex:none;padding:2px;border-radius:8px;background:rgba(148,163,184,.22);color:#94a3b8}
+.mn-lanes span.on{background:#059669;color:#fff}
+.mn-dest{font-size:11px;font-weight:700;margin-top:3px;color:#059669}html.dark .mn-dest{color:#6ee7b7}
+#navManeuverIcon{color:#fff!important}
+#navManeuverIcon svg{display:block}
+</style>
+<style>#navCenterArrowOverlay,#navCenterArrowOverlay.active{display:none!important}</style>
 </body>
 </html>
