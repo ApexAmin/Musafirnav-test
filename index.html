@@ -109,7 +109,7 @@ class MapShim{
     const drawEv=()=>{if(!this.ready||!gl.getSource('omt'))return;
       if(gl.getSource('evx')){gl.getSource('evx').setData(evData);return;}
       gl.addSource('evx',{type:'geojson',data:evData});
-      gl.addLayer({id:'evx',type:'symbol',source:'evx',minzoom:11,layout:{'icon-image':'poi-ev','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':11,'text-anchor':'top','text-offset':[0,.3],'icon-anchor':'bottom','icon-offset':[0,3],'text-optional':true},
+      gl.addLayer({id:'evx',type:'symbol',source:'evx',minzoom:13,layout:{'icon-image':'poi-ev','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':11,'text-anchor':'top','text-offset':[0,.3],'icon-anchor':'bottom','icon-offset':[0,3],'text-optional':true},
         paint:{'text-color':this.dark?'#7dd3fc':'#065f46','text-halo-color':this.dark?'#0f172a':'#fff','text-halo-width':1.8}});};
     gl.on('style.load',drawEv);
     gl.on('moveend',async()=>{const c=gl.getCenter();
@@ -1340,6 +1340,13 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 </section>
 
                 <section data-settings-panel="prayer" class="settings-panel hidden space-y-3">
+                    <div class="p-3 rounded-2xl bg-white/10 flex items-center justify-between gap-3">
+                        <span class="text-xs font-black">Format waktu solat</span>
+                        <div class="flex gap-1">
+                            <button type="button" class="clk" data-h="24">24 jam</button>
+                            <button type="button" class="clk" data-h="12">12 jam</button>
+                        </div>
+                    </div>
                     <div class="settings-section-title"><i class="fa-solid fa-mosque"></i><span data-settings-label="prayer">Prayer & Musafir</span></div>
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="prayerAlertsTitle">Prayer-time alerts</div><div class="text-[11px] text-slate-500" data-feature-text="prayerAlertsSub">Show reminders when prayer time is near and when it begins</div></div><button id="settingsPrayerAlertsBtn" type="button" onclick="togglePrayerAlerts()" class="settings-value-btn">ON</button></div>
                     <div class="glass-card rounded-2xl p-3"><div class="text-xs font-extrabold mb-2" data-feature-text="jamakPairTitle">Jamak / Qasar reference</div><div class="grid grid-cols-2 gap-2"><button id="settingsJamakZA" type="button" onclick="switchJamakQasarTab('zohor_asar')" class="settings-value-btn justify-center">Zohor / Asar</button><button id="settingsJamakMI" type="button" onclick="switchJamakQasarTab('maghrib_isyak')" class="settings-value-btn justify-center">Maghrib / Isyak</button></div><p class="text-[10px] text-slate-500 mt-2" data-feature-text="jamakPairSub">Selects the matching pair in the existing Jamak & Qasar panel.</p></div>
@@ -1618,8 +1625,8 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 btn_ev_stop: 'EV Mode',
                 ev_mode_sub: 'Add EV charger along route',
                 ev_finding: 'Finding EV charging station along route...',
-                ev_added: 'EV Stop added: {name}',
-                ev_reached: 'Reached EV stop: {name}',
+                ev_added: 'Stop added: {name}',
+                ev_reached: 'Reached stop: {name}',
                 btn_save: 'Save',
                 btn_go: 'Go',
                 btn_yes: 'Yes',
@@ -1738,8 +1745,8 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 btn_ev_stop: 'Mod EV',
                 ev_mode_sub: 'Tambah singgah pengecas EV di laluan',
                 ev_finding: 'Mencari stesen pengecas EV berdekatan laluan...',
-                ev_added: 'Singgah EV: {name}',
-                ev_reached: 'Tiba di singgah EV: {name}',
+                ev_added: 'Hentian ditambah: {name}',
+                ev_reached: 'Tiba di hentian: {name}',
                 btn_save: 'Simpan',
                 btn_go: 'Pergi',
                 btn_yes: 'Ya',
@@ -4886,7 +4893,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (distToEv <= 40 && !state.evNotified) {
                 state.evNotified = true;
                 showToast(t('ev_reached').replace('{name}', state.evStop.name), 3500);
-                speakText(`Reached EV charging stop: ${state.evStop.name}`);
+                speakText(t('ev_reached').replace('{name}', state.evStop.name));
                 if (state.map && state.map.hasLayer(state.evMarker)) {
                     state.map.removeLayer(state.evMarker);
                 }
@@ -5587,6 +5594,13 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (state.gpsReady) startPrayerAlertMonitor();
         }
 
+        // Format paparan sahaja; pengiraan waktu kekal 24 jam
+        function fmtPrayer(v) {
+            const m = /^(\d{1,2}):(\d{2})/.exec(String(v));
+            if (!m || localStorage.getItem('musafirClock') !== '12') return v;
+            return `${(+m[1] % 12) || 12}:${m[2]} ${+m[1] < 12 ? 'AM' : 'PM'}`;
+        }
+
         function updateNextPrayerWidget() {
             if (!state.gpsReady || !state.activeZone) {
                 const lbl = document.getElementById('prayerNextLabel');
@@ -5621,7 +5635,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const lbl = document.getElementById('prayerNextLabel');
             const timeEl = document.getElementById('prayerNextTime');
             if (lbl) lbl.textContent = (I18N[state.lang].prayers[nextKey] || nextKey);
-            if (timeEl) timeEl.textContent = nextTime;
+            if (timeEl) timeEl.textContent = fmtPrayer(nextTime);
         }
 
         function openPrayerModal() {
@@ -5643,7 +5657,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 grid.innerHTML = Object.entries(zone.times).map(([k, v]) => `
                     <div class="glass-card rounded-2xl p-2.5 flex items-center justify-between">
                         <span class="text-xs font-extrabold text-slate-300">${I18N[state.lang].prayers[k] || k}</span>
-                        <span class="text-xs font-black text-amber-400">${v}</span>
+                        <span class="text-xs font-black text-amber-400">${fmtPrayer(v)}</span>
                     </div>
                 `).join('');
             }
@@ -6474,12 +6488,15 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     b.onclick=()=>{sel.value=o.value;if((state.lang!=='en')!==isMs())toggleLanguage();change();show();mark();voice.close();};voice.body.appendChild(b);});
   const mark=()=>voice.body.querySelectorAll('.mn-opt').forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value));
   pick.onclick=()=>{mark();voice.open();};show();
-  if((state.lang!=='en')!==isMs())toggleLanguage();
+  const syncVoice=()=>{if((state.lang!=='en')===isMs())return;const piperOn=sel.value.includes('-');
+    sel.value=state.lang==='en'?(piperOn?'en_US-hfc_female-medium':'en'):(piperOn?'id_ID-news_tts-medium':'ms');change();show();};
+  const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);syncVoice();};
+  syncVoice();
   // ---------- Tapis mercu tanda ----------
-  const G=[['Ibadat',['mosque','church','temple'],'#059669'],['Makan',['food'],'#92400e'],['Minyak dan EV',['fuel','ev'],'#0ea5e9'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
+  const G=[['Masjid',['mosque'],'#059669'],['Rumah ibadat lain',['church','temple'],'#7c3aed'],['Lampu isyarat',['signal'],'#16a34a'],['Makan',['food'],'#92400e'],['Minyak dan EV',['fuel','ev'],'#0ea5e9'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
   let off=[],navMin=false,base=null;
   try{const c=JSON.parse(localStorage.getItem('musafirLayers'));off=c.off;navMin=c.navMin;}catch(e){}
-  const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Ibadat','Minyak dan EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
+  const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Masjid','Lampu isyarat','Minyak dan EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
   let last='';
   function apply(){const g=state.map&&state.map.gl;if(!g||!g.getLayer('poi'))return;
     const cur=g.getLayoutProperty('poi','icon-image');if(cur[0]==='concat')base={key:cur[2],name:g.getLayoutProperty('poi','text-field')};
@@ -6487,6 +6504,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     if(cur[0]==='concat'||sig!==last){last=sig;
       g.setLayoutProperty('poi','text-field',['match',base.key,k,base.name,'']);
       g.setLayoutProperty('poi','icon-image',['match',base.key,k,['concat','poi-',base.key],'']);}
+    const sg=k.includes('signal')?'visible':'none';if(g.getLayer('sig')&&(g.getLayoutProperty('sig','visibility')||'visible')!==sg)g.setLayoutProperty('sig','visibility',sg);
     const ev=k.includes('ev')?'visible':'none';if(g.getLayer('evx')&&(g.getLayoutProperty('evx','visibility')||'visible')!==ev)g.setLayoutProperty('evx','visibility',ev);}
   const save=()=>{try{localStorage.setItem('musafirLayers',JSON.stringify({off,navMin}));}catch(e){}apply();};
   const lay=sheet('layerModal','Mercu tanda pada peta');
@@ -6523,5 +6541,116 @@ html.dark .mn-sheet>div{background:#0f172a;color:#e2e8f0}html.dark .mn-opt{backg
 #navManeuverIcon svg{display:block}
 </style>
 <style>#navCenterArrowOverlay,#navCenterArrowOverlay.active{display:none!important}</style>
+<script>
+(function(){
+  const btns=document.querySelectorAll('.clk');
+  const mark=()=>{const h=localStorage.getItem('musafirClock')||'24';btns.forEach(b=>b.classList.toggle('on',b.dataset.h===h));};
+  btns.forEach(b=>b.onclick=()=>{localStorage.setItem('musafirClock',b.dataset.h);mark();updateNextPrayerWidget();
+    const m=document.querySelector('[id*="rayerModal"]');if(m&&!m.classList.contains('hidden'))openPrayerModal();});
+  mark();
+})();
+</script>
+<style>
+.clk{padding:8px 12px;border-radius:12px;font-size:12px;font-weight:800;background:rgba(148,163,184,.2)}
+.clk.on{background:#059669;color:#fff}
+/* mod siang: kesan kaca, tanpa gelapkan latar */
+html:not(.dark) #settingsModal{background:transparent!important;backdrop-filter:none!important}
+html:not(.dark) #settingsModal>div{background:rgba(248,250,252,.74)!important;backdrop-filter:blur(22px) saturate(160%)!important;-webkit-backdrop-filter:blur(22px) saturate(160%)!important}
+html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsModal [class*="bg-slate-8"],html:not(.dark) #settingsModal [class*="bg-black/"],html:not(.dark) #settingsModal [class*="bg-white/"],html:not(.dark) #settingsModal .settings-category{background:rgba(255,255,255,.72)!important}
+</style>
+<script>
+(function(){
+  const TYPES={fuel:['Stesen minyak','fa-gas-pump','["amenity"="fuel"]','#475569'],ev:['Pengecas EV','fa-charging-station','["amenity"="charging_station"]','#0ea5e9'],
+    rr:['R&R','fa-square-parking','["highway"~"^(rest_area|services)$"]','#d97706'],solat:['Masjid / surau','fa-mosque','["amenity"="place_of_worship"]["religion"="muslim"]','#059669']};
+  const me=p=>haversineMeters(state.userLat,state.userLng,p.lat,p.lng);
+  // cari sepanjang route (atau sekitar pengguna jika tiada route)
+  async function find(type){
+    const [label,,filter]=TYPES[type],pts=state.activeRoute?.polyCoords||[];
+    let from=0;pts.forEach((p,i)=>{if(me({lat:p[0],lng:p[1]})<me({lat:pts[from][0],lng:pts[from][1]}))from=i;});
+    const ahead=pts.slice(from),step=Math.max(1,Math.ceil(ahead.length/60)),line=ahead.filter((_,i)=>i%step===0);
+    const around=line.length>1?`(around:1500,${line.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',')})`:`(around:8000,${state.userLat},${state.userLng})`;
+    const j=await fetchOverpassJson(`[out:json][timeout:20];nwr${filter}${around};out center tags 200;`);
+    let list=(j.elements||j.data?.elements||[]).map(e=>{const g=e.tags||{};return{name:g.name||g['name:ms']||g.brand||g.operator||label,lat:e.lat??e.center?.lat,lng:e.lon??e.center?.lon};}).filter(p=>Number.isFinite(p.lat));
+    if(type==='ev'&&window.musafirMevnet){try{const extra=await window.musafirMevnet(state.userLat,state.userLng,25000);list=list.concat(extra.filter(x=>!list.some(o=>haversineMeters(o.lat,o.lng,x.lat,x.lng)<80)));}catch(e){}}
+    return list.sort((a,b)=>me(a)-me(b)).slice(0,8);
+  }
+  async function addStop(stop,type){
+    if(state.evMarker)state.map.removeLayer(state.evMarker);
+    state.evStop={name:stop.name,lat:stop.lat,lng:stop.lng};state.evNotified=false;
+    state.evMarker=L.marker([stop.lat,stop.lng],{icon:L.divIcon({className:'',iconSize:[32,32],iconAnchor:[16,16],
+      html:`<div class="w-8 h-8 rounded-full bg-emerald-600 border-2 border-white flex items-center justify-center text-white"><i class="fa-solid ${TYPES[type][1]}"></i></div>`})}).addTo(state.map);
+    showToast(t('ev_added').replace('{name}',stop.name));
+    await fetchAndRenderRoutes(state.isNavigating);
+  }
+  const m=document.createElement('div');m.id='stopModal';m.className='mn-sheet hidden';
+  m.innerHTML='<div><h3>Tambah hentian</h3><div class="types"></div><div class="list"></div><button type="button" class="done">Tutup</button></div>';
+  document.body.appendChild(m);
+  const types=m.querySelector('.types'),list=m.querySelector('.list');let seq=0;
+  m.onclick=e=>{if(e.target===m||e.target.classList.contains('done'))m.classList.add('hidden');};
+  Object.entries(TYPES).forEach(([k,v])=>{const b=document.createElement('button');b.type='button';b.className='mn-opt';b.innerHTML=`<i class="fa-solid ${v[1]}" style="color:${v[3]}"></i>${v[0]}`;
+    b.onclick=async()=>{const n=++seq;types.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+      list.innerHTML='<p><i class="fa-solid fa-circle-notch fa-spin"></i> Mencari...</p>';
+      try{const found=await find(k);if(n!==seq)return;list.innerHTML=found.length?'':'<p>Tiada dijumpai.</p>';
+        found.forEach(p=>{const r=document.createElement('button');r.type='button';r.className='mn-opt';
+          r.innerHTML=`<span>${escapeHtml(p.name)}</span><small style="margin-left:auto">${(me(p)/1000).toFixed(1)} km</small>`;
+          r.onclick=()=>{m.classList.add('hidden');addStop(p,k);};list.appendChild(r);});
+      }catch(e){if(n===seq)list.innerHTML='<p>Carian gagal. Semak internet.</p>';}};
+    types.appendChild(b);});
+  const start=document.querySelector('button[onclick="confirmAndStartNavigation()"]');
+  if(start){const b=document.createElement('button');b.type='button';b.className='h-12 px-4 rounded-2xl text-sm font-black';b.style.cssText='border:2px solid #059669;color:#059669;flex:none';
+    b.innerHTML='<i class="fa-solid fa-plus"></i> Hentian';b.onclick=()=>{list.innerHTML='';types.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));m.classList.remove('hidden');};start.before(b);}
+  // Waktu solat semasa navigasi
+  const note=document.createElement('div');note.id='solatNote';
+  note.innerHTML='<div><b></b><small>Tambah hentian ke masjid / ruang solat terdekat?</small></div><button type="button">OK</button><i></i>';
+  document.body.appendChild(note);
+  let timer;const hide=()=>{clearTimeout(timer);note.classList.remove('show');};
+  const original=window.showPrayerRerouteBubble;
+  window.showPrayerRerouteBubble=function(prayer){
+    if(!state.isNavigating)return original.apply(this,arguments);
+    const name=I18N[state.lang].prayers?.[prayer]||prayer||'Solat';
+    note.querySelector('b').textContent='Masuk waktu '+name;note.classList.remove('show');void note.offsetWidth;note.classList.add('show');
+    clearTimeout(timer);timer=setTimeout(hide,15000);
+  };
+  note.querySelector('button').onclick=async()=>{hide();showToast('Mencari masjid terdekat...');
+    try{const found=await find('solat');if(!found.length)return showToast('Tiada masjid atau surau dijumpai berdekatan route.',4000);
+      if(state.isNavigating)await addStop(found[0],'solat');}catch(e){showToast('Carian gagal. Cuba lagi.',4000);}};
+})();
+</script>
+<style>
+#solatNote{position:fixed;left:12px;right:12px;bottom:170px;z-index:55;max-width:28rem;margin:auto;display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;overflow:hidden;background:#064e3b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;visibility:hidden;transform:translateY(20px);transition:.3s}
+#solatNote.show{opacity:1;visibility:visible;transform:none}
+#solatNote div{flex:1}#solatNote b,#solatNote small{display:block}#solatNote small{font-size:12px;opacity:.85}
+#solatNote button{min-width:64px;min-height:48px;border-radius:14px;background:#fff;color:#065f46;font-weight:900}
+#solatNote>i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#34d399}
+#solatNote.show>i{animation:solatBar 15s linear forwards}
+@keyframes solatBar{to{width:0}}
+</style>
+<script>
+(function(){
+  const gl=state.map&&state.map.gl;if(!gl)return;
+  const data={type:'FeatureCollection',features:[]},seen=new Set(),areas=new Set();
+  function icon(){const c=document.createElement('canvas');c.width=24;c.height=48;const x=c.getContext('2d');
+    x.fillStyle='#1e293b';x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.roundRect?x.roundRect(2,2,20,44,8):x.rect(2,2,20,44);x.fill();x.stroke();
+    ['#ef4444','#facc15','#22c55e'].forEach((f,i)=>{x.beginPath();x.arc(12,12+i*12,4.5,0,7);x.fillStyle=f;x.fill();});return x.getImageData(0,0,24,48);}
+  function draw(){if(!state.map.ready||!gl.getSource('omt'))return;
+    if(!gl.hasImage('mn-signal'))gl.addImage('mn-signal',icon(),{pixelRatio:2});
+    if(gl.getSource('sig'))return gl.getSource('sig').setData(data);
+    gl.addSource('sig',{type:'geojson',data});
+    gl.addLayer({id:'sig',type:'symbol',source:'sig',minzoom:13.5,layout:{'icon-image':'mn-signal'}});}
+  let busy=false;
+  async function load(){
+    // sembunyikan pin hasil scan bila zoom keluar jauh
+    state.poiMarkers.forEach(m=>{m.el.style.display=gl.getZoom()<12?'none':'';});
+    if(busy||gl.getZoom()<13.5)return;
+    const c=gl.getCenter(),key=Math.round(c.lat/.03)+','+Math.round(c.lng/.03);
+    if(areas.has(key))return;busy=true;
+    try{const j=await fetchOverpassJson(`[out:json][timeout:20];node["highway"="traffic_signals"](around:3500,${c.lat},${c.lng});out;`);
+      areas.add(key);(j.elements||j.data?.elements||[]).forEach(e=>{if(seen.has(e.id))return;seen.add(e.id);
+        data.features.push({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[e.lon,e.lat]}});});draw();
+    }catch(e){console.warn('Lampu isyarat:',e);}finally{busy=false;}
+  }
+  gl.on('style.load',draw);gl.on('moveend',load);gl.on('zoom',()=>state.poiMarkers.forEach(m=>{m.el.style.display=gl.getZoom()<12?'none':'';}));
+})();
+</script>
 </body>
 </html>
