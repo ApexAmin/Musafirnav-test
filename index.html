@@ -1068,7 +1068,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             </button>
             <button onclick="confirmAndStartNavigation()" class="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
                 <i class="fa-solid fa-location-arrow"></i>
-                <span data-i18n="btn_start_nav">Start Navigation</span>
+                <span data-i18n="btn_start_nav">Start</span>
             </button>
         </div>
     </div>
@@ -1575,7 +1575,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     const swBlob = new Blob([swCode], { type: 'application/javascript' });
                     _swBlobUrl = URL.createObjectURL(swBlob);
 
-                    navigator.serviceWorker.register(_swBlobUrl, { scope: scopeUrl }).then((reg) => {
+                    navigator.serviceWorker.register('sw.js', { scope: './' }).then((reg) => {
                         if (reg.waiting) {
                             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
                         }
@@ -1636,7 +1636,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 btn_install_pwa: 'Install MusafirNav PWA',
                 pwa_ready_label: 'PWA v12 • Offline Ready',
                 credit_app_by: 'App by Apex Amin',
-                btn_start_nav: 'Start Navigation',
+                btn_start_nav: 'Start',
                 btn_end_nav: 'End',
                 nav_freepan_hint: 'Viewing map • Tap Recenter to follow',
                 qs_mosque: 'Nearby Mosques',
@@ -1756,7 +1756,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 btn_install_pwa: 'Pasang MusafirNav PWA',
                 pwa_ready_label: 'PWA v12 • Sedia Luar Talian',
                 credit_app_by: 'Aplikasi oleh Apex Amin',
-                btn_start_nav: 'Mula Navigasi',
+                btn_start_nav: 'Mula',
                 btn_end_nav: 'Tamat',
                 nav_freepan_hint: 'Melihat peta • Tekan Pusat Semula untuk ikut GPS',
                 qs_mosque: 'Masjid Terdekat',
@@ -6629,25 +6629,39 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
 (function(){
   (function wait(){if(!state.map||!state.map.gl)return setTimeout(wait,400);start(state.map.gl);})();
   function start(gl){
-  const data={type:'FeatureCollection',features:[]},seen=new Set(),areas=new Set();
+  document.fonts.load('900 22px "Font Awesome 6 Free"','\uf554');
+  const data={type:'FeatureCollection',features:[]},areas=new Set();
   function icon(){const c=document.createElement('canvas');c.width=24;c.height=48;const x=c.getContext('2d');
     x.fillStyle='#1e293b';x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.roundRect?x.roundRect(2,2,20,44,8):x.rect(2,2,20,44);x.fill();x.stroke();
     ['#ef4444','#facc15','#22c55e'].forEach((f,i)=>{x.beginPath();x.arc(12,12+i*12,4.5,0,7);x.fillStyle=f;x.fill();});return x.getImageData(0,0,24,48);}
   function draw(){if(!state.map.ready||!gl.getSource('omt'))return;
     if(!gl.hasImage('mn-signal'))gl.addImage('mn-signal',icon(),{pixelRatio:2});
+    if(!gl.hasImage('mn-walk')&&document.fonts.check('900 22px "Font Awesome 6 Free"','\uf554'))gl.addImage('mn-walk',walkIcon(),{pixelRatio:2});
     if(gl.getSource('sig'))return gl.getSource('sig').setData(data);
     gl.addSource('sig',{type:'geojson',data});
-    gl.addLayer({id:'sig',type:'symbol',source:'sig',minzoom:13.5,layout:{'icon-image':'mn-signal','icon-allow-overlap':true}});}
+    gl.addLayer({id:'sig',type:'symbol',source:'sig',minzoom:13.5,layout:{'icon-image':['get','i'],'icon-allow-overlap':true}});}
   let busy=false;
+  const nodes=new Map();
+  const walk=e=>{const t=e.tags||{};return t.highway==='crossing'||t.traffic_signals==='pedestrian_crossing'||t.traffic_signals==='crossing';};
+  const gap=(a,b)=>haversineMeters(a.lat,a.lon,b.lat,b.lon);
+  function cluster(list,r){const out=[];list.forEach(e=>{const hit=out.filter(g=>g.some(o=>gap(o,e)<r)),g=[e];hit.forEach(h=>{g.push(...h);out.splice(out.indexOf(h),1);});out.push(g);});return out;}
+  function group(){const all=[...nodes.values()],cars=all.filter(e=>!walk(e));
+    const add=(g,type)=>data.features.push({type:'Feature',properties:{i:type},geometry:{type:'Point',coordinates:[g.reduce((n,e)=>n+e.lon,0)/g.length,g.reduce((n,e)=>n+e.lat,0)/g.length]}});
+    data.features.length=0;
+    // 3 arah ke atas: satu ikon di tengah simpang; 1-2: kekal pada jalan masing-masing
+    cluster(cars,45).forEach(g=>g.length>=3?add(g,'mn-signal'):cluster(g,15).forEach(x=>add(x,'mn-signal')));
+    cluster(all.filter(e=>walk(e)&&!cars.some(c=>gap(c,e)<45)),25).forEach(g=>add(g,'mn-walk'));}
+  function walkIcon(){const c=document.createElement('canvas');c.width=c.height=40;const x=c.getContext('2d');
+    x.fillStyle='#2563eb';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(20,20,18,0,7);x.fill();x.stroke();
+    x.fillStyle='#fff';x.font='900 22px "Font Awesome 6 Free"';x.textAlign='center';x.textBaseline='middle';x.fillText('\uf554',20,21);return x.getImageData(0,0,40,40);}
   async function load(){
     // sembunyikan pin hasil scan bila zoom keluar jauh
     state.poiMarkers.forEach(m=>{m.el.style.display=gl.getZoom()<12?'none':'';});
     if(busy||gl.getZoom()<13.5)return;
     const c=gl.getCenter(),key=Math.round(c.lat/.03)+','+Math.round(c.lng/.03);
     if(areas.has(key))return;busy=true;
-    try{const j=await fetchOverpassJson(`[out:json][timeout:20];node["highway"="traffic_signals"](around:3500,${c.lat},${c.lng});out;`);
-      areas.add(key);(j.elements||j.data?.elements||[]).forEach(e=>{if(seen.has(e.id))return;seen.add(e.id);
-        data.features.push({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[e.lon,e.lat]}});});draw();
+    try{const j=await fetchOverpassJson(`[out:json][timeout:20];(node["highway"="traffic_signals"](around:3500,${c.lat},${c.lng});node["highway"="crossing"]["crossing"="traffic_signals"](around:3500,${c.lat},${c.lng}););out;`);
+      areas.add(key);(j.elements||j.data?.elements||[]).forEach(e=>nodes.set(e.id,e));group();draw();
     }catch(e){console.warn('Lampu isyarat:',e);}finally{busy=false;}
   }
   gl.on('style.load',draw);gl.on('moveend',load);setInterval(()=>{if(!document.hidden){draw();load();}},5000);gl.on('zoom',()=>state.poiMarkers.forEach(m=>{m.el.style.display=gl.getZoom()<12?'none':'';}));
@@ -6660,17 +6674,22 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
   const D=[['Format waktu solat','Prayer time format'],['24 jam','24-hour'],['12 jam','12-hour'],['Suara dan bahasa navigasi','Navigation voice and language'],['Uji suara','Test voice'],['Suara navigasi','Navigation voice'],
     ['Mercu tanda pada peta','Map landmarks'],['Semua','All'],['Tiada','None'],['Tutup','Close'],['Masjid','Mosques'],['Rumah ibadat lain','Other places of worship'],['Lampu isyarat','Traffic lights'],['Makan','Food'],['Minyak dan EV','Fuel and EV'],['Beli-belah','Shopping'],['Pendidikan','Education'],['Kecemasan','Emergency'],['Lain-lain','Others'],['Minimum semasa navigasi','Minimal while navigating'],
     ['Tambah hentian','Add a stop'],['Hentian','Stop'],['Stesen minyak','Petrol station'],['Pengecas EV','EV charger'],['Masjid / surau','Mosque / surau'],['Mencari...','Searching...'],['Tiada dijumpai.','Nothing found.'],['Carian gagal. Semak internet.','Search failed. Check your internet.'],['Tambah hentian ke masjid / ruang solat terdekat?','Add a stop at the nearest mosque or prayer room?']];
+  D.push(...[["Waktu Solat Masuk", "Prayer time has started"], ["Reroute untuk solat?", "Reroute to pray?"], ["Menunggu GPS untuk zon waktu solat", "Waiting for GPS to find your prayer zone"], ["Rumah", "Home"], ["Tandakan tempat", "Save & Label Place"], ["Label pantas (utama: Rumah)", "QUICK LABELS (PRIMARY: HOME)"], ["Nama tempat", "PLACE NAME"], ["Batal", "Cancel"], ["Simpan", "Save"], ["Doa dan zikir perjalanan", "TRAVEL DUA & ZIKIR"], ["Mulakan perjalanan dengan doa", "Start Your Journey With Dua"], ["Bismillah, teruskan", "Bismillah, Continue"], ["Tetapan MusafirNav", "MusafirNav Settings"], ["Sesuaikan pengalaman navigasi", "Configure your navigation experience"], ["Umum", "General"], ["Navigasi", "Navigation"], ["Suara dan audio", "Voice & Audio"], ["Solat dan Musafir", "Prayer & Musafir"], ["Peta dan lokasi", "Map & Location"], ["Prestasi dan bateri", "Performance & Battery"], ["Pemberitahuan", "Notifications"], ["Privasi", "Privacy"], ["Diagnostik", "Diagnostics"], ["Perihal", "About"], ["Mod gelap", "Dark Mode"], ["Solat dan peringatan", "Prayer and reminders"], ["Sistem", "System"], ["Tetapan unit kelajuan mengawal unit jarak dan kelajuan semasa navigasi.", "The speed unit setting controls the distance and speed units shown during navigation."], ["Suara telefon (ikut bahasa app)", "Phone voice (follows app language)"], ["Piper muat turun kira-kira 60 MB sekali sahaja. Guna Wi-Fi.", "Piper downloads about 60 MB once. Use Wi-Fi."], ["Panduan suara guna enjin pertuturan peranti jika ada. Semak Diagnostik.", "Voice guidance uses the device speech engine when available. Check Diagnostics for speech-engine availability."], ["Amaran waktu solat", "Prayer-time alerts"], ["Peringatan apabila waktu solat hampir dan bermula", "Show reminders when prayer time is near and when it begins"], ["Rujukan Jamak / Qasar", "Jamak / Qasar reference"], ["Pilih pasangan sepadan dalam panel Jamak & Qasar.", "Selects the matching pair in the existing Jamak & Qasar panel."], ["Status GPS", "GPS status"], ["Menunggu", "Waiting"], ["Status GPS akan dipaparkan di sini.", "GPS status will appear here."], ["Pusatkan peta ke lokasi saya", "Recenter map to my location"], ["Mod animasi", "Animation mode"], ["Seimbang", "Balanced"], ["Peringatan solat 5 minit", "5-minute prayer reminder"], ["Tunjuk amaran kira-kira lima minit sebelum waktu solat", "Show an alert about five minutes before prayer time"], ["Lokasi GPS", "GPS / Location"], ["Menyemak…", "Checking…"], ["Enjin suara", "Voice engine"], ["Data waktu solat", "Prayer data"], ["Butiran GPS akan dipaparkan di sini.", "GPS detail will appear here."], ["Muat semula diagnostik", "Refresh diagnostics"], ["Destinasi", "Destination"], ["Terus ke hadapan", "Continue straight ahead"], ["Cerah", "Fair"], ["Memuatkan...", "Loading..."], ["Tiada hasil", "No results"]]);
   const en=new Map(D),ms=new Map(D.map(([a,b])=>[b,a]));
-  const roots=['voiceModal','layerModal','stopModal','solatNote'].map(id=>document.getElementById(id)).concat(
-    document.querySelector('.clk')?.parentElement.parentElement,document.getElementById('ttsSelect')?.parentElement,document.querySelector('#stopModal')&&document.querySelector('button[onclick="confirmAndStartNavigation()"]')?.previousElementSibling).filter(Boolean);
-  function apply(){const map=state.lang==='en'?en:ms;
-    roots.forEach(root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
-      while((n=w.nextNode())){const k=n.nodeValue.trim(),v=map.get(k);if(v)n.nodeValue=n.nodeValue.replace(k,v);}});
-    const title=document.querySelector('#solatNote b');if(title){const from=state.lang==='en'?'Masuk waktu':'Prayer time:',to=state.lang==='en'?'Prayer time:':'Masuk waktu';if(title.textContent.startsWith(from))title.textContent=title.textContent.replace(from,to);}}
-  const mo=new MutationObserver(apply);roots.forEach(r=>mo.observe(r,{childList:true,subtree:true}));
+  function walk(root){const map=state.lang==='en'?en:ms;
+    const one=n=>{if(/^(SCRIPT|STYLE)$/.test(n.parentNode?.nodeName))return;const k=n.nodeValue.trim(),v=map.get(k);if(v&&v!==k)n.nodeValue=n.nodeValue.replace(k,v);};
+    if(root.nodeType===3)return one(root);
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))one(n);}
+  const apply=()=>walk(document.body);
+  new MutationObserver(list=>list.forEach(m=>{if(m.type==='characterData')walk(m.target);else m.addedNodes.forEach(walk);}))
+    .observe(document.body,{childList:true,subtree:true,characterData:true});
   const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);apply();};
   apply();
 })();
 </script>
+<style>
+#idleTopHud,#navTopHud,.fixed.top-2,.fixed.top-3,.fixed.top-4{top:calc(env(safe-area-inset-top,0px) + 12px)!important}
+[id$="Modal"]:not(#settingsModal){padding-top:max(16px,env(safe-area-inset-top,0px))}
+</style>
 </body>
 </html>
