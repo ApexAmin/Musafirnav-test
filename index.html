@@ -6691,5 +6691,82 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
 #idleTopHud,#navTopHud,.fixed.top-2,.fixed.top-3,.fixed.top-4{top:calc(env(safe-area-inset-top,0px) + 12px)!important}
 [id$="Modal"]:not(#settingsModal){padding-top:max(16px,env(safe-area-inset-top,0px))}
 </style>
+<script>
+/* Panel pratonton route: gaya bottom sheet, boleh diseret */
+(function(){
+  const d=document.getElementById('routePreviewDrawer');if(!d)return;
+  const kids=[...d.children],head=kids[0],cards=document.getElementById('routeOptionsContainer'),foot=kids[kids.length-1];
+  const scroll=document.createElement('div');scroll.className='pv-scroll';
+  kids.slice(1,-1).forEach(k=>scroll.appendChild(k));
+  const grip=document.createElement('div');grip.className='pv-grip';grip.innerHTML='<i></i>';
+  d.prepend(grip);head.after(scroll);
+  head.classList.add('pv-head');foot.classList.add('pv-foot');
+  // bintang simpan masuk ke tajuk; butang lama disembunyikan
+  const oldSave=foot.querySelector('[onclick^="saveCurrentDestinationFavorite"]');
+  if(oldSave){oldSave.style.display='none';const star=document.createElement('button');star.type='button';star.className='pv-icon';star.setAttribute('aria-label','Simpan');
+    star.innerHTML='<i class="fa-regular fa-star"></i>';star.onclick=()=>oldSave.click();head.querySelector('[onclick="closeRoutePreview()"]').before(star);}
+  const lbl=head.querySelector('[data-i18n="route_selected_dest"]');if(lbl)lbl.style.display='none';
+  const fit=head.querySelector('[onclick="fitActiveRouteOnMap()"]');if(fit){fit.classList.add('pv-icon');fit.querySelector('span')?.remove();}
+  // kad route
+  window.renderRouteOptionsUi=function(){
+    const o=state.routeOptions||[],ms=state.lang!=='en';if(!cards)return;
+    const fast=Math.min(...o.map(r=>r.totalDuration)),short=Math.min(...o.map(r=>r.totalDist)),slow=Math.max(...o.map(r=>r.totalDuration))||1;
+    cards.className='pv-cards';
+    cards.innerHTML=o.map((r,i)=>{
+      const eta=new Date(Date.now()+r.totalDuration*1000),hh=String(eta.getHours()).padStart(2,'0')+':'+String(eta.getMinutes()).padStart(2,'0');
+      const tags=[r.totalDuration===fast?(ms?'Terpantas':'Fastest'):'',r.totalDist===short&&o.length>1?(ms?'Terpendek':'Shortest'):''].filter(Boolean);
+      const name=String(r.summary||'').replace(/^via\s+/i,'');
+      return `<button type="button" class="pv-card ${i===state.selectedRouteIdx?'on':''}" onclick="selectRouteOption(${i})">
+        <b class="pv-time">${formatDuration(r.totalDuration)}</b>
+        <span class="pv-info"><strong>via ${escapeHtml(name||'—')}</strong>
+        <small>${formatDistance(r.totalDist)} · ${ms?'tiba':'arrive'} ${hh}</small>
+        <i class="pv-bar"><u style="width:${Math.max(18,Math.round(r.totalDuration/slow*100))}%"></u></i>
+        ${tags.map(t=>`<em>${t}</em>`).join('')}</span></button>`;}).join('');
+    requestAnimationFrame(layout);
+  };
+  // seret untuk besar / kecil
+  let low=0,high=0,cur=0,drag=null;
+  function layout(){if(d.classList.contains('hidden'))return;
+    const vh=innerHeight,card=cards.querySelector('.pv-card.on')||cards.querySelector('.pv-card');
+    const chrome=grip.offsetHeight+head.offsetHeight+foot.offsetHeight+24;
+    low=Math.min(vh*.6,chrome+(card?card.offsetHeight+10:0));
+    high=Math.min(vh*.88,chrome+scroll.scrollHeight);high=Math.max(high,low);
+    set(d.classList.contains('open')?high:low);}
+  function set(h){cur=h;d.style.setProperty('--pvh',h+'px');}
+  function snap(open){d.classList.toggle('open',open);d.classList.remove('dragging');set(open?high:low);}
+  grip.addEventListener('pointerdown',e=>{drag={y:e.clientY,h:cur,t:e.timeStamp,moved:false};grip.setPointerCapture(e.pointerId);d.classList.add('dragging');});
+  head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag={y:e.clientY,h:cur,t:e.timeStamp,moved:false};head.setPointerCapture(e.pointerId);d.classList.add('dragging');});
+  const move=e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>5)drag.moved=true;set(Math.max(low,Math.min(high,drag.h+dy)));};
+  const up=e=>{if(!drag)return;const dy=drag.y-e.clientY,v=dy/Math.max(1,e.timeStamp-drag.t);
+    snap(!drag.moved?!d.classList.contains('open'):(v>.4||(v>-.4&&cur>(low+high)/2)));drag=null;};
+  [grip,head].forEach(el=>{el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);});
+  new MutationObserver(()=>{if(!d.classList.contains('hidden'))setTimeout(layout,60);else d.classList.remove('open');}).observe(d,{attributes:true,attributeFilter:['class']});
+  addEventListener('resize',layout);
+})();
+</script>
+<style>
+#routePreviewDrawer{left:0!important;right:0!important;bottom:0!important;border-radius:26px 26px 0 0!important;padding:0!important;display:flex;flex-direction:column;
+  height:var(--pvh,auto);max-height:92dvh;overflow:hidden;transition:height .3s cubic-bezier(.2,.8,.2,1),transform .35s,opacity .35s;
+  background:rgba(15,23,42,.9)!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);--fg:#f1f5f9;--mut:#94a3b8;--card:rgba(255,255,255,.07)}
+html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;--fg:#0f172a;--mut:#64748b;--card:rgba(255,255,255,.75)}
+#routePreviewDrawer.dragging{transition:none}
+#routePreviewDrawer .text-white{color:var(--fg)!important}
+#routePreviewDrawer .text-slate-300,#routePreviewDrawer .text-slate-400{color:var(--mut)!important}
+.pv-grip{padding:10px 0 4px;touch-action:none;cursor:grab;flex:none}.pv-grip i{display:block;width:40px;height:4px;border-radius:4px;background:var(--mut);opacity:.5;margin:auto}
+.pv-head{padding:4px 16px 8px;touch-action:none;flex:none}
+.pv-head h2{font-size:20px!important;line-height:1.2;white-space:normal!important;color:var(--fg)}
+.pv-icon{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--fg)!important;flex:none}
+.pv-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px}
+.pv-cards{display:flex;flex-direction:column;gap:10px}
+.pv-card{display:flex;align-items:center;gap:14px;width:100%;padding:14px;border-radius:20px;text-align:left;background:var(--card);border:2px solid transparent;color:var(--fg)}
+.pv-card.on{border-color:#10b981;background:rgba(16,185,129,.14)}
+.pv-time{font-size:24px;font-weight:900;min-width:76px}
+.pv-info{flex:1;min-width:0}.pv-info strong,.pv-info small{display:block}.pv-info small{color:var(--mut);font-weight:600;margin-top:2px}
+.pv-bar{display:block;height:8px;border-radius:8px;background:rgba(148,163,184,.25);margin:8px 0 6px;overflow:hidden}.pv-bar u{display:block;height:100%;background:#10b981;border-radius:8px;text-decoration:none}
+.pv-info em{font-style:normal;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;background:#d1fae5;color:#065f46;margin-right:6px}
+.pv-foot{padding:10px 16px calc(14px + env(safe-area-inset-bottom,0px))!important;margin:0!important;flex:none;border-top:1px solid rgba(148,163,184,.2)}
+.pv-foot button{height:52px!important;border-radius:26px!important;font-size:16px!important;font-weight:800!important}
+.pv-scroll>*{margin-top:10px}.pv-scroll>.pv-cards{margin-top:0}
+</style>
 </body>
 </html>
