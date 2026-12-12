@@ -4387,6 +4387,35 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             await fetchAndRenderRoutes();
         }
 
+        // Laluan alternatif tambahan melalui titik lencongan di kiri dan kanan route utama
+        async function addDetourAlternatives(routes, coords, signal) {
+            const pts = coords.split(';');
+            if (routes.length >= 3 || pts.length !== 2) return routes;
+            const base = routes[0], line = base.geometry.coordinates;
+            const thin = (c, n) => c.filter((_, i) => i % Math.max(1, Math.floor(c.length / n)) === 0);
+            const near = (c, ref) => ref.some(p => haversineMeters(c[1], c[0], p[1], p[0]) < 80);
+            const same = (r, o) => {
+                const ref = thin(o.geometry.coordinates, 400), sm = thin(r.geometry.coordinates, 40);
+                return sm.filter(c => near(c, ref)).length / sm.length > 0.85;
+            };
+            const mid = line[Math.floor(line.length / 2)], a = line[0], b = line[line.length - 1];
+            const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+            const off = Math.min(0.06, Math.max(0.006, len * 0.22));
+            const vias = [[-dy, dx], [dy, -dx]].map(([x, y]) => [mid[0] + x / len * off, mid[1] + y / len * off]);
+            const found = await Promise.all(vias.map(async v => {
+                try {
+                    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${pts[0]};${v[0]},${v[1]};${pts[1]}?overview=full&geometries=geojson&steps=true`, { signal });
+                    const j = await r.json();
+                    return j.code === 'Ok' ? j.routes[0] : null;
+                } catch (e) { return null; }
+            }));
+            const out = routes.slice();
+            found.filter(Boolean).forEach(r => {
+                if (out.length < 4 && r.duration < base.duration * 1.6 && !out.some(o => same(r, o))) out.push(r);
+            });
+            return out;
+        }
+
         async function fetchAndRenderRoutes(isActiveReroute = false) {
             if (!state.selectedDest) return true;
             const activeEvStop = (state.evStop && !state.evNotified) ? state.evStop : null;
@@ -4400,10 +4429,11 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const routeController = new AbortController();
             const routeTimeout = setTimeout(() => routeController.abort(), 12000);
             try {
-                const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=true`;
+                const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=3`;
                 const moving = isActiveReroute && state._speed > 2;
                 let res = await fetch(moving ? url + `&bearings=${Math.round((state.userHeading + 360) % 360) % 360},60` + ';'.repeat(coords.split(';').length - 1) : url, { signal: routeController.signal });
                 if (!res.ok && moving) res = await fetch(url, { signal: routeController.signal });
+                if (!res.ok) res = await fetch(url.replace('alternatives=3', 'alternatives=true'), { signal: routeController.signal });
                 if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
                 const data = await res.json();
                 const validRoutes = (Array.isArray(data.routes) ? data.routes : []).filter(route =>
@@ -4413,6 +4443,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (data.code === 'Ok' && validRoutes.length) {
                     routes = validRoutes;
                     fetchSucceeded = true;
+                    if (!isActiveReroute) routes = await addDetourAlternatives(routes, coords, routeController.signal);
                 } else {
                     routeFetchError = new Error(data.message || 'No valid route geometry');
                 }
@@ -4445,7 +4476,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             }
 
             if (isActiveReroute) routes.sort((a, b) => a.distance - b.distance);
-            state.routeOptions = routes.slice(0, 3).map((r, idx) => buildParsedRoute(r, idx));
+            state.routeOptions = routes.slice(0, 4).map((r, idx) => buildParsedRoute(r, idx));
             state.selectedRouteIdx = 0;
             state.activeRoute = state.routeOptions[0];
             state.lastRouteProgressMeters = 0;
@@ -6714,7 +6745,7 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
     cards.className='pv-cards';
     cards.innerHTML=o.map((r,i)=>{
       const eta=new Date(Date.now()+r.totalDuration*1000),hh=String(eta.getHours()).padStart(2,'0')+':'+String(eta.getMinutes()).padStart(2,'0');
-      const tags=[r.totalDuration===fast?(ms?'Terpantas':'Fastest'):'',r.totalDist===short&&o.length>1?(ms?'Terpendek':'Shortest'):''].filter(Boolean);
+      const tags=[i>0&&r.totalDuration!==fast&&r.totalDist!==short?(ms?'Laluan alternatif':'Alternative route'):'',r.totalDuration===fast?(ms?'Terpantas':'Fastest'):'',r.totalDist===short&&o.length>1?(ms?'Terpendek':'Shortest'):''].filter(Boolean);
       const name=String(r.summary||'').replace(/^via\s+/i,'');
       return `<button type="button" class="pv-card ${i===state.selectedRouteIdx?'on':''}" onclick="selectRouteOption(${i})">
         <b class="pv-time">${formatDuration(r.totalDuration)}</b>
