@@ -198,7 +198,7 @@ class LineShim{
   addTo(map){this._map=map;map.lines.add(this);if(map.ready)this._draw();return this;}
   _draw(){const gl=this._map.gl,id=this.id;let o=this.options;if(gl.getSource(id))return;
     gl.addSource(id,{type:'geojson',data:this._data()});
-    const layout={'line-cap':'round','line-join':'round'};
+    const layout={'line-cap':'round','line-join':'round',visibility:this.hidden?'none':'visible'};
     if(o.weight>=4)gl.addLayer({id:id+'c',type:'line',source:id,layout,paint:{'line-color':o.casing||'#fff','line-width':o.weight+3,'line-opacity':o.opacity}});
     gl.addLayer({id,type:'line',source:id,layout,paint:{'line-color':o.color,'line-width':o.weight,'line-opacity':o.opacity}});}
   setLatLngs(p){this.pts=p;const src=this._map&&this._map.ready&&this._map.gl.getSource(this.id);if(src)src.setData(this._data());return this;}
@@ -206,6 +206,8 @@ class LineShim{
     if(gl&&s.weight&&gl.getLayer(this.id)){gl.setPaintProperty(this.id,'line-width',s.weight);
       if(gl.getLayer(this.id+'c'))gl.setPaintProperty(this.id+'c','line-width',s.weight+3);}return this;}
   getBounds(){const b=new maplibregl.LngLatBounds();this.pts.forEach(p=>b.extend(LL(p)));return b;}
+  setVisible(v){this.hidden=!v;const gl=this._map&&this._map.ready&&this._map.gl;
+    if(gl)[this.id,this.id+'c'].forEach(i=>gl.getLayer(i)&&gl.setLayoutProperty(i,'visibility',v?'visible':'none'));return this;}
   redraw(){return this;}
   remove(){const m=this._map;if(!m)return;m.lines.delete(this);
     if(m.ready){[this.id,this.id+'c'].forEach(i=>m.gl.getLayer(i)&&m.gl.removeLayer(i));if(m.gl.getSource(this.id))m.gl.removeSource(this.id);}
@@ -3215,6 +3217,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const raw = { lat, lng, hdg: state.userHeading };
             const r = state.activeRoute;
             state._snap = null;
+            state._offDist = 0;
             if (!state.isNavigating || state.isRerouting || !r || !r.polyCoords || r.polyCoords.length < 2) return raw;
             const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, p = r.polyCoords, cum = r.cumMeters || [];
             const done = state.smoothProgressMeters || 0;
@@ -3227,6 +3230,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 const d = Math.hypot(ax + u * dx, ay + u * dy);
                 if (!best || d < best.d) best = { d, i, lat: p[i][0] + (p[i + 1][0] - p[i][0]) * u, lng: p[i][1] + (p[i + 1][1] - p[i][1]) * u };
             }
+            state._offDist = best ? best.d : Infinity;
             if (!best || best.d > 28) return raw;
             // titik ~25 m di hadapan supaya arah stabil di jalan lurus
             let j = best.i + 1;
@@ -4387,34 +4391,31 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             await fetchAndRenderRoutes();
         }
 
-        // Laluan alternatif tambahan melalui titik lencongan di kiri dan kanan route utama
+        // Alternatif logik: laluan asli dari server + tanpa highway + tanpa tol
         async function addDetourAlternatives(routes, coords, signal) {
-            const pts = coords.split(';');
-            if (routes.length >= 4 || pts.length !== 2) return routes;
-            const base = routes[0], line = base.geometry.coordinates;
+            const base = routes[0], out = routes.slice();
+            out.forEach((r, i) => { if (i > 0) r._tag = 'alt'; });
             const thin = (c, n) => c.filter((_, i) => i % Math.max(1, Math.floor(c.length / n)) === 0);
-            const near = (c, ref) => ref.some(p => haversineMeters(c[1], c[0], p[1], p[0]) < 80);
+            const near = (c, ref) => ref.some(p => haversineMeters(c[1], c[0], p[1], p[0]) < 60);
             const same = (r, o) => {
-                const ref = thin(o.geometry.coordinates, 400), sm = thin(r.geometry.coordinates, 40);
-                return sm.filter(c => near(c, ref)).length / sm.length > 0.8;
+                const ref = thin(o.geometry.coordinates, 500), sm = thin(r.geometry.coordinates, 50);
+                return sm.filter(c => near(c, ref)).length / sm.length > 0.9;
             };
-            const mid = line[Math.floor(line.length / 2)], a = line[0], b = line[line.length - 1];
-            const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
-            const vias = [0.14, 0.28].flatMap(k => [[-dy, dx], [dy, -dx]].map(([x, y]) => [mid[0] + x / len * len * k, mid[1] + y / len * len * k]));
-            const found = await Promise.all(vias.map(async v => {
+            const variants = [['motorway', 'nohw'], ['toll', 'notoll'], ['motorway,toll', 'nohwtoll']];
+            const found = await Promise.all(variants.map(async ([ex, tag]) => {
                 try {
-                    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${pts[0]};${v[0]},${v[1]};${pts[1]}?overview=full&geometries=geojson&steps=true`, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : signal });
+                    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&exclude=${ex}`,
+                        { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal });
                     const j = await r.json();
-                    if (j.code !== 'Ok') return null;
-                    const rt = j.routes[0];
-                    // titik lencongan bukan destinasi: buang langkah 'arrive' dan 'depart' di situ
-                    rt.legs.forEach((leg, li) => { leg.steps = leg.steps.filter(st => !((st.maneuver.type === 'arrive' && li < rt.legs.length - 1) || (st.maneuver.type === 'depart' && li > 0))); });
-                    return rt;
+                    if (j.code !== 'Ok' || !j.routes[0]) return null;
+                    j.routes[0]._tag = tag;
+                    return j.routes[0];
                 } catch (e) { return null; }
             }));
-            const out = routes.slice();
             found.filter(Boolean).forEach(r => {
-                if (out.length < 4 && r.duration < base.duration * 1.8 && !out.some(o => same(r, o))) out.push(r);
+                const dup = out.find(o => same(r, o));
+                if (dup) { if (!dup._tag) dup._tag = r._tag; return; }
+                if (out.length < 4 && r.duration < base.duration * 1.6) out.push(r);
             });
             return out;
         }
@@ -4479,7 +4480,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             }
 
             if (isActiveReroute) routes.sort((a, b) => a.distance - b.distance);
-            state.routeOptions = routes.slice(0, 4).map((r, idx) => buildParsedRoute(r, idx));
+            state.routeOptions = routes.slice(0, 4).map((r, idx) => { const p = buildParsedRoute(r, idx); p.tag = r._tag || ''; return p; });
             state.selectedRouteIdx = 0;
             state.activeRoute = state.routeOptions[0];
             state.lastRouteProgressMeters = 0;
@@ -4784,6 +4785,8 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 startIdx++;
             }
 
+            if (state.routeLine.setVisible) state.routeLine.setVisible(!(state._offDist > 35));
+            if (state._offDist > 35) return;
             const currentPt = state._snap ? [state._snap.lat, state._snap.lng] : [state.userLat, state.userLng];
             const remainingCoords = [currentPt, ...route.polyCoords.slice(startIdx)];
             if (remainingCoords.length >= 2) {
@@ -5048,6 +5051,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     state.offRouteStrikes = 0;
                     state.lastRerouteAt = now;
                     state.isRerouting = true;
+                        if (state.routeLine && state.routeLine.setVisible) state.routeLine.setVisible(false);
                     showToast(t('reroute_in_progress'), 3000);
                     try {
                         const ok = await fetchAndRenderRoutes(true);
@@ -6748,7 +6752,8 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
     cards.className='pv-cards';
     cards.innerHTML=o.map((r,i)=>{
       const eta=new Date(Date.now()+r.totalDuration*1000),hh=String(eta.getHours()).padStart(2,'0')+':'+String(eta.getMinutes()).padStart(2,'0');
-      const tags=[i>0&&r.totalDuration!==fast&&r.totalDist!==short?(ms?'Laluan alternatif':'Alternative route'):'',r.totalDuration===fast?(ms?'Terpantas':'Fastest'):'',r.totalDist===short&&o.length>1?(ms?'Terpendek':'Shortest'):''].filter(Boolean);
+      const L={nohw:ms?'Tanpa highway':'No highways',notoll:ms?'Tanpa tol':'No tolls',nohwtoll:ms?'Tanpa highway & tol':'No highways or tolls',alt:ms?'Laluan alternatif':'Alternative route'};
+      const tags=[L[r.tag]||'',r.totalDuration===fast?(ms?'Terpantas':'Fastest'):'',r.totalDist===short&&o.length>1?(ms?'Terpendek':'Shortest'):''].filter(Boolean);
       const name=String(r.summary||'').replace(/^via\s+/i,'');
       return `<button type="button" class="pv-card ${i===state.selectedRouteIdx?'on':''}" onclick="selectRouteOption(${i})">
         <b class="pv-time">${formatDuration(r.totalDuration)}</b>
