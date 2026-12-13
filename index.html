@@ -66,10 +66,10 @@ const STYLE=d=>{
       v('road-name','symbol','transportation_name',text,{minzoom:13,layout:{'symbol-placement':'line','text-field':name,'text-font':font,'text-size':12}}),
       v('poi','symbol','poi',text,{minzoom:13,
         filter:['all',['has','name'],['any',
-          ['match',['get','class'],['school','college','hospital','place_of_worship','fuel','restaurant','fast_food','cafe','police','bank','lodging','railway','bus','grocery','park','town_hall','library','museum','attraction','post'],true,false],
+          ['match',['get','class'],['school','college','hospital','place_of_worship','fuel','restaurant','fast_food','cafe','police','bank','lodging','railway','bus','grocery','park','parking','town_hall','library','museum','attraction','post'],true,false],
           ['match',['get','subclass'],['mall','supermarket','charging_station','muslim','christian','buddhist','hindu'],true,false]]],
         layout:{'icon-image':['concat','poi-',['match',['get','subclass'],'muslim','mosque','christian','church','buddhist','temple','hindu','temple',['mall','supermarket'],'mall','charging_station','ev',
-            ['match',['get','class'],['school','college'],'school','hospital','hospital','fuel','fuel',['restaurant','fast_food','cafe'],'food','police','police','bank','bank','lodging','hotel',['railway','bus'],'transit','grocery','mall','park','park','other']]],
+            ['match',['get','class'],['school','college'],'school','hospital','hospital','fuel','fuel',['restaurant','fast_food','cafe'],'food','police','police','bank','bank','lodging','hotel',['railway','bus'],'transit','grocery','mall','park','park','parking','parking','other']]],
           'text-field':name,'text-font':font,'text-size':11,'text-anchor':'top','text-offset':[0,.3],'icon-anchor':'bottom','icon-offset':[0,3],'text-max-width':8,'text-optional':true,
           'symbol-sort-key':['coalesce',['get','rank'],99]}}),
       v('place','symbol','place',text,{filter:['match',['get','class'],['city','town','suburb','village'],true,false],
@@ -89,7 +89,7 @@ class MapShim{
       pixelRatio:Math.min(window.devicePixelRatio||1,2),fadeDuration:0,maxZoom:19});
     gl.touchZoomRotate.disable();
     gl.on('style.load',()=>{this.ready=true;this._buildings();this.lines.forEach(l=>l._draw());});
-    const ICONS={mosque:['\uf678','#059669'],church:['\uf51d','#7c3aed'],temple:['\uf67f','#ea580c'],mall:['\uf290','#db2777'],school:['\uf549','#ca8a04'],hospital:['\uf0f8','#dc2626'],fuel:['\uf52f','#475569'],food:['\uf2e7','#92400e'],police:['\uf3ed','#1e3a8a'],bank:['\uf19c','#0d9488'],hotel:['\uf236','#c026d3'],transit:['\uf238','#2563eb'],park:['\uf1bb','#4d7c0f'],ev:['\uf5e7','#0ea5e9'],other:['\uf3c5','#94a3b8']};
+    const ICONS={mosque:['\uf678','#059669'],church:['\uf51d','#7c3aed'],temple:['\uf67f','#ea580c'],mall:['\uf290','#db2777'],school:['\uf549','#ca8a04'],hospital:['\uf0f8','#dc2626'],fuel:['\uf52f','#475569'],food:['\uf2e7','#92400e'],police:['\uf3ed','#1e3a8a'],bank:['\uf19c','#0d9488'],hotel:['\uf236','#c026d3'],transit:['\uf238','#2563eb'],park:['\uf1bb','#4d7c0f'],ev:['\uf5e7','#0ea5e9'],parking:['\uf540','#1d4ed8'],other:['\uf3c5','#94a3b8']};
     // Ikon minimalis: bulatan warna + simbol putih (Font Awesome)
     const FA='900 24px "Font Awesome 6 Free"';
     const paintIcon=([glyph,color])=>{const c=document.createElement('canvas');c.width=56;c.height=72;const x=c.getContext('2d'),d3=this.is3D;
@@ -3271,6 +3271,13 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
         function orientArrow(el) {
             const g = state.map && state.map.gl;
             if (!g) return;
+            if (!state.isNavigating) {
+                if (el.dataset.k !== 'dot') {
+                    el.dataset.k = 'dot';
+                    el.innerHTML = '<svg class="a3x" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#10b981" opacity=".22"/><circle cx="24" cy="24" r="10" fill="#10b981" stroke="#fff" stroke-width="4"/></svg>';
+                }
+                return;
+            }
             const pitch = Math.round(g.getPitch()), yaw = Math.round(state.renderHeading - g.getBearing());
             const key = pitch + ',' + yaw;
             if (el.dataset.k === key && el.querySelector('.a3x')) return;
@@ -3392,7 +3399,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 [/\b(minyak|petrol|petronas|shell)\b/, 'Stesen minyak', '["amenity"="fuel"]'],
                 [/\bhospital\b/, 'Hospital', '["amenity"="hospital"]']
             ].find(c => c[0].test(low));
-            const json = async url => (await fetch(url, { signal: AbortSignal.timeout(9000) })).json();
+            const json = async url => (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
             // "masjid kuantan": pusatkan carian di tempat yang disebut
             const rest = cat ? low.replace(cat[0], ' ').replace(/\b(di|dekat|near|berhampiran)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
             if (rest.length > 2) {
@@ -3402,11 +3409,11 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     if (hit) { area = { radius: hit.addresstype === 'state' ? 150000 : 30000 }; lat = +hit.lat; lng = +hit.lon; }
                 } catch (e) {}
             }
-            const near = async () => {
+            const nearSlow = async () => {
                 if (!cat) return [];
                 const key = cat[2] + lat.toFixed(2) + ',' + lng.toFixed(2);
                 if (!nearCache[key]) {
-                    const j = await fetchOverpassJson(`[out:json][timeout:20];nwr${cat[2]}(around:${area ? Math.min(area.radius, 60000) : 25000},${lat},${lng});out center tags 400;`);
+                    const j = await fetchOverpassJson(`[out:json][timeout:20];nwr${cat[2]}(around:${area ? Math.min(area.radius, 60000) : 12000},${lat},${lng});out center tags 150;`);
                     nearCache[key] = j.elements || (j.data && j.data.elements) || [];
                 }
                 const words = area ? [] : rest.split(' ').filter(Boolean);
@@ -3417,6 +3424,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                         kind: `${g.name || ''} ${g.building || ''}` };
                 }).filter(p => Number.isFinite(p.lat) && (!cat[3] || cat[3](p.kind)) && words.every(w => p.name.toLowerCase().includes(w)));
             };
+            const near = () => Promise.race([nearSlow(), new Promise(r => setTimeout(() => r([]), 3500))]);
             const nom = async () => (await json(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=my&limit=10&addressdetails=1&accept-language=ms,en&viewbox=${lng - .4},${lat + .4},${lng + .4},${lat - .4}&q=${encodeURIComponent(q)}`))
                 .map(d => ({ name: String(d.name || '').trim(), city: d.address?.city || d.address?.town || d.address?.village || d.address?.state || 'Malaysia', lat: +d.lat, lng: +d.lon }));
             const photon = async () => (await json(`https://photon.komoot.io/api/?limit=10&lat=${lat}&lon=${lng}&q=${encodeURIComponent(q)}`)).features
@@ -3435,7 +3443,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (blank.length < 4 && !named.concat(blank).some(o => haversineMeters(o.lat, o.lng, p.lat, p.lng) < 100)) blank.push(p);
             });
             const out = named.slice(0, 15);
-            for (const p of blank.slice(0, Math.max(0, 8 - out.length))) {
+            for (const p of out.length ? [] : blank.slice(0, 2)) {
                 try {
                     const f = (await json(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}`)).features[0].properties;
                     const road = f.street || f.name || f.locality || f.district;
@@ -4534,7 +4542,8 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     instruction: formatManeuverText(type, mod, step.name),
                     icon: getManeuverIcon(type, mod),
                     lanes: step.intersections?.[0]?.lanes || null,
-                    destinations: step.destinations || ''
+                    destinations: step.destinations || '',
+                    exit: step.maneuver?.exit || 0
                 });
             });
 
@@ -5344,7 +5353,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     const groupKey = `group-${candidateGroup.join('-')}`;
                     const firstStep = route.steps[candidateGroup[0]];
                     const firstDistance = firstStep.polyStartMeters - metrics.progressMeters;
-                    if (firstDistance > 0 && firstDistance <= 1000 && !state.voiceCueFlags[groupKey]) {
+                    if (firstDistance > 0 && firstDistance <= 800 && !state.voiceCueFlags[groupKey]) {
                         state.voiceCueFlags[groupKey] = true;
                         state.activeVoicePair = {
                             firstIdx: candidateGroup[0],
@@ -5362,7 +5371,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (active) {
                     const coveredUntil = Number.isInteger(active.lastIdx) ? active.lastIdx : active.secondIdx;
                     state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, coveredUntil);
-                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1000) {
+                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 800) {
                     state.lastSpokenStepIdx = metrics.nextStepIdx;
                     speakText(formatEnglishVoiceInstruction(metrics));
                 }
@@ -6501,9 +6510,9 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     document.body.appendChild(m);return {open:()=>m.classList.remove('hidden'),close:()=>m.classList.add('hidden'),body:m.querySelector('.body')};}
   // ---------- Suara & bahasa ----------
   const sel=document.getElementById('ttsSelect');
-  sel.innerHTML='<option value="ms">Bahasa Melayu (suara telefon)</option><option value="en">English (suara telefon)</option><option value="id_ID-news_tts-medium">Bahasa Melayu (Piper, loghat Indonesia)</option><option value="en_US-hfc_female-medium">English (Piper)</option>';
+  sel.innerHTML='<option value="ms">Bahasa Melayu</option><option value="en">English</option>';document.getElementById('ttsStatus').style.display='none';
   let saved;try{saved=localStorage.getItem('musafirTts');}catch(e){}
-  sel.value=saved&&saved!=='phone'?saved:(state.lang==='en'?'en':'ms');
+  sel.value=state.lang==='en'?'en':'ms';
   const isMs=()=>sel.value==='ms'||sel.value.startsWith('id');
   const toMs=t=>[[/Arrive at destination/gi,'anda akan tiba di destinasi'],[/Enter roundabout/gi,'masuk bulatan'],[/Make a U-turn/gi,'buat pusingan U'],[/Keep right/gi,'kekal di kanan'],[/Keep left/gi,'kekal di kiri'],[/Turn right/gi,'belok kanan'],[/Turn left/gi,'belok kiri'],[/Continue straight ahead/gi,'terus ke hadapan'],[/ onto /g,' ke '],[/\bthen in /g,'kemudian dalam '],[/\bthen /g,'kemudian '],[/\bIn (?=\d)/g,'Dalam '],[/kilometers/g,'kilometer'],[/meters/g,'meter'],[/Reached EV charging stop/g,'Tiba di hentian pengecas']].reduce((a,[r,w])=>a.replace(r,w),t);
   const piper=window.speakText;
@@ -6526,15 +6535,14 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     b.onclick=()=>{sel.value=o.value;if((state.lang!=='en')!==isMs())toggleLanguage();change();show();mark();voice.close();};voice.body.appendChild(b);});
   const mark=()=>voice.body.querySelectorAll('.mn-opt').forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value));
   pick.onclick=()=>{mark();voice.open();};show();
-  const syncVoice=()=>{if((state.lang!=='en')===isMs())return;const piperOn=sel.value.includes('-');
-    sel.value=state.lang==='en'?(piperOn?'en_US-hfc_female-medium':'en'):(piperOn?'id_ID-news_tts-medium':'ms');change();show();};
+  const syncVoice=()=>{sel.value=state.lang==='en'?'en':'ms';change();show();};
   const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);syncVoice();};
   syncVoice();
   // ---------- Tapis mercu tanda ----------
-  const G=[['Masjid',['mosque'],'#059669'],['Rumah ibadat lain',['church','temple'],'#7c3aed'],['Lampu isyarat',['signal'],'#16a34a'],['Makan',['food'],'#92400e'],['Minyak dan EV',['fuel','ev'],'#0ea5e9'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
+  const G=[['Masjid',['mosque'],'#059669'],['Rumah ibadat lain',['church','temple'],'#7c3aed'],['Lampu isyarat',['signal'],'#16a34a'],['Makan',['food'],'#92400e'],['Stesen minyak',['fuel'],'#475569'],['Pengecas EV',['ev'],'#0ea5e9'],['Parking',['parking'],'#1d4ed8'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
   let off=[],navMin=false,base=null;
   try{const c=JSON.parse(localStorage.getItem('musafirLayers'));off=c.off;navMin=c.navMin;}catch(e){}
-  const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Masjid','Lampu isyarat','Minyak dan EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
+  const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Masjid','Lampu isyarat','Stesen minyak','Pengecas EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
   let last='';
   function apply(){const g=state.map&&state.map.gl;if(!g||!g.getLayer('poi'))return;
     const cur=g.getLayoutProperty('poi','icon-image');if(cur[0]==='concat')base={key:cur[2],name:g.getLayoutProperty('poi','text-field')};
@@ -6808,5 +6816,60 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
 .pv-foot button{height:52px!important;border-radius:26px!important;font-size:16px!important;font-weight:800!important}
 .pv-scroll>*{margin-top:10px}.pv-scroll>.pv-cards{margin-top:0}
 </style>
+<script>
+/* Arahan suara yang lebih baik (Melayu / English) */
+(function(){
+  const ms=()=>state.lang!=='en';
+  const ord=n=>ms()?'ke-'+n:['','first','second','third','fourth','fifth','sixth'][n]||n+'th';
+  const side=m=>m.includes('left')?(ms()?'kiri':'left'):(ms()?'kanan':'right');
+  const lane=st=>{const L=st&&st.lanes;if(!L||L.length<2)return '';const v=L.map((l,i)=>l.valid?i:-1).filter(i=>i>=0);
+    if(!v.length||v.length===L.length)return '';const first=v[0],last=v[v.length-1];
+    const where=last<=(L.length-1)/2?(ms()?'kiri':'left'):first>=(L.length-1)/2?(ms()?'kanan':'right'):(ms()?'tengah':'middle');
+    return ms()?` Gunakan lorong ${where}.`:` Use the ${where} lane.`;};
+  window.formatEnglishVoiceDistance=m=>{m=Math.max(0,m||0);
+    if(m>=1000)return (m/1000).toFixed(1)+(ms()?' kilometer':' kilometres');
+    const r=m<150?Math.max(10,Math.round(m/10)*10):Math.round(m/50)*50;return r+(ms()?' meter':' metres');};
+  const step=(st,road=true)=>{
+    if(!st)return ms()?'Terus ke hadapan':'Continue straight';
+    const name=road&&st.name?st.name:'',to=name?(ms()?` ke ${name}`:` onto ${name}`):'',m=st.modifier||'',t=st.type;
+    if(t==='arrive')return ms()?'Anda akan tiba di destinasi':'You will arrive at your destination';
+    if(t==='roundabout'||t==='rotary'||t==='roundabout turn')return st.exit?(ms()?`Di bulatan, ambil simpang keluar ${ord(st.exit)}${to}`:`At the roundabout, take the ${ord(st.exit)} exit${to}`):(ms()?`Masuk bulatan${to}`:`Enter the roundabout${to}`);
+    if(m.includes('uturn'))return ms()?'Buat pusingan U':'Make a U-turn';
+    if(t==='off ramp'||t==='exit')return ms()?`Ambil susur keluar di sebelah ${side(m||'right')}${to}`:`Take the exit on the ${side(m||'right')}${to}`;
+    if(t==='on ramp')return ms()?`Masuk susur di sebelah ${side(m||'right')}${to}`:`Take the ramp on the ${side(m||'right')}${to}`;
+    if(t==='fork')return ms()?`Di simpang bercabang, kekal di ${side(m||'right')}${to}`:`At the fork, keep ${side(m||'right')}${to}`;
+    if(t==='merge')return ms()?`Bergabung ke lorong ${side(m||'right')}${to}`:`Merge ${side(m||'right')}${to}`;
+    if(m.includes('right')||m.includes('left')){const sd=side(m);
+      if(m.includes('slight'))return ms()?`Kekal di sebelah ${sd}${to}`:`Bear ${sd}${to}`;
+      if(m.includes('sharp'))return ms()?`Belok ${sd} tajam${to}`:`Make a sharp ${sd}${to}`;
+      return (t==='end of road'?(ms()?'Di hujung jalan, ':'At the end of the road, '):'')+(ms()?`belok ${sd}${to}`:`turn ${sd}${to}`).replace(/^./,c=>t==='end of road'?c:c.toUpperCase());}
+    return ms()?`Terus ke hadapan${to}`:`Continue straight${to}`;};
+  window.formatEnglishVoiceStep=st=>step(st);
+  window.formatEnglishVoiceShortTurn=st=>(ms()?'Sekarang, ':'Now, ')+step(st,false).replace(/^./,c=>c.toLowerCase());
+  window.formatEnglishVoiceInstruction=metrics=>{
+    const a=metrics.currentStep,b=metrics.upcomingStep,d=formatEnglishVoiceDistance(metrics.distToManeuver),inn=ms()?'Dalam':'In';
+    let out=`${inn} ${d}, ${step(a).replace(/^./,c=>c.toLowerCase())}.`;
+    if(isSimpleVoiceTurn(a)&&isSimpleVoiceTurn(b)){const gap=Math.max(0,b.polyStartMeters-a.polyStartMeters);
+      if(gap<=350)out=`${inn} ${d}, ${step(a).toLowerCase()}, ${ms()?'kemudian':'then'} ${gap<=120?'':(ms()?'dalam ':'in ')+formatEnglishVoiceDistance(gap)+', '}${step(b).toLowerCase()}.`;}
+    return out+lane(a);};
+  window.formatEnglishVoiceTurnGroup=(route,idx,progress)=>{if(!idx||!idx.length)return '';
+    const f=route.steps[idx[0]],parts=[step(f).toLowerCase()];
+    for(let n=1;n<idx.length;n++){const st=route.steps[idx[n]],gap=Math.max(0,st.polyStartMeters-route.steps[idx[n-1]].polyStartMeters);
+      parts.push(`${ms()?'kemudian':'then'} ${gap<=120?'':(ms()?'dalam ':'in ')+formatEnglishVoiceDistance(gap)+', '}${step(st).toLowerCase()}`);}
+    return `${ms()?'Dalam':'In'} ${formatEnglishVoiceDistance(Math.max(0,f.polyStartMeters-progress))}, ${parts.join(', ')}.`+lane(f);};
+})();
+/* Panel boleh disapu ke bawah untuk tutup (seret bahagian atas / tajuk) */
+(function(){
+  document.querySelectorAll('.mn-sheet').forEach(m=>{const p=m.firstElementChild;let y0=null,dy=0;
+    const grip=document.createElement('div');grip.className='mn-grip';grip.innerHTML='<i></i>';p.prepend(grip);
+    const handles=[grip,p.querySelector('h3')].filter(Boolean);
+    const start=e=>{y0=e.clientY;dy=0;p.style.transition='none';e.currentTarget.setPointerCapture(e.pointerId);};
+    const move=e=>{if(y0===null)return;dy=Math.max(0,e.clientY-y0);p.style.transform=`translateY(${dy}px)`;};
+    const end=()=>{if(y0===null)return;p.style.transition='transform .25s ease';
+      if(dy>80){p.style.transform='translateY(100%)';setTimeout(()=>{m.classList.add('hidden');p.style.transform='';p.style.transition='';},220);}else{p.style.transform='';setTimeout(()=>p.style.transition='',260);}y0=null;};
+    handles.forEach(h=>{h.style.touchAction='none';h.addEventListener('pointerdown',start);h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);});});
+  const st=document.createElement('style');st.textContent='.mn-grip{padding:0 0 12px;margin-top:-4px;cursor:grab}.mn-grip i{display:block;width:44px;height:5px;border-radius:5px;background:#94a3b8;opacity:.6;margin:auto}.mn-sheet h3{cursor:grab}';document.head.appendChild(st);
+})();
+</script>
 </body>
 </html>
