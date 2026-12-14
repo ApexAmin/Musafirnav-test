@@ -200,7 +200,8 @@ class LineShim{
     gl.addSource(id,{type:'geojson',data:this._data()});
     const layout={'line-cap':'round','line-join':'round',visibility:this.hidden?'none':'visible'};
     if(o.weight>=4)gl.addLayer({id:id+'c',type:'line',source:id,layout,paint:{'line-color':o.casing||'#fff','line-width':o.weight+3,'line-opacity':o.opacity}});
-    gl.addLayer({id,type:'line',source:id,layout,paint:{'line-color':o.color,'line-width':o.weight,'line-opacity':o.opacity}});}
+    gl.addLayer({id,type:'line',source:id,layout,paint:{'line-color':o.color,'line-width':o.weight,'line-opacity':o.opacity}});
+    ['poi','evx','sig'].forEach(i=>gl.getLayer(i)&&gl.moveLayer(i));}
   setLatLngs(p){this.pts=p;const src=this._map&&this._map.ready&&this._map.gl.getSource(this.id);if(src)src.setData(this._data());return this;}
   setStyle(s){Object.assign(this.options,s);const gl=this._map&&this._map.ready&&this._map.gl;
     if(gl&&s.weight&&gl.getLayer(this.id)){gl.setPaintProperty(this.id,'line-width',s.weight);
@@ -3228,7 +3229,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 const dx = (p[i + 1][1] - p[i][1]) * kx, dy = (p[i + 1][0] - p[i][0]) * ky;
                 const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
                 const d = Math.hypot(ax + u * dx, ay + u * dy);
-                if (!best || d < best.d) best = { d, i, lat: p[i][0] + (p[i + 1][0] - p[i][0]) * u, lng: p[i][1] + (p[i + 1][1] - p[i][1]) * u };
+                if (!best || d < best.d) best = { d, i, u, lat: p[i][0] + (p[i + 1][0] - p[i][0]) * u, lng: p[i][1] + (p[i + 1][1] - p[i][1]) * u };
             }
             state._offDist = best ? best.d : Infinity;
             if (!best || best.d > 28) return raw;
@@ -3239,6 +3240,24 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const diff = Math.abs(((state.userHeading - hdg + 540) % 360) - 180);
             if (state._speed > 3 && diff > 40) return raw;
             state._snap = best;
+            if (cum.length > best.i + 1) {
+                const seg = cum[best.i + 1] - cum[best.i], fix = cum[best.i] + best.u * seg;
+                const dt = Math.min(0.25, Math.max(0, (now - (state._pmT || now)) / 1000));
+                state._pmT = now;
+                if (state._pm === undefined || Math.abs(fix - state._pm) > 60) state._pm = fix;
+                const fresh = now - (state._fix ? state._fix.t : 0) < 2500;
+                if (fresh) state._pm += Math.min(45, state._speed || 0) * dt;
+                state._pm += (fix - state._pm) * Math.min(1, dt * 1.5);
+                const at = m => {
+                    let lo = 0, hi = cum.length - 1;
+                    while (hi - lo > 1) { const mid = (lo + hi) >> 1; (cum[mid] <= m ? lo = mid : hi = mid); }
+                    const f = Math.max(0, Math.min(1, (m - cum[lo]) / ((cum[hi] - cum[lo]) || 1)));
+                    return [p[lo][0] + (p[hi][0] - p[lo][0]) * f, p[lo][1] + (p[hi][1] - p[lo][1]) * f];
+                };
+                const here = at(state._pm), ahead = at(state._pm + 25);
+                const h2 = (calculateBearing(here[0], here[1], ahead[0], ahead[1]) + 360) % 360;
+                return { lat: here[0], lng: here[1], hdg: haversineMeters(here[0], here[1], ahead[0], ahead[1]) > 2 ? h2 : hdg };
+            }
             return { lat: best.lat, lng: best.lng, hdg };
         }
 
@@ -3272,9 +3291,15 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const g = state.map && state.map.gl;
             if (!g) return;
             if (!state.isNavigating) {
-                if (el.dataset.k !== 'dot') {
-                    el.dataset.k = 'dot';
-                    el.innerHTML = '<svg class="a3x" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#10b981" opacity=".22"/><circle cx="24" cy="24" r="10" fill="#10b981" stroke="#fff" stroke-width="4"/></svg>';
+                const pt = Math.round(g.getPitch());
+                if (el.dataset.k !== 'dot' + pt) {
+                    el.dataset.k = 'dot' + pt;
+                    const t = pt * Math.PI / 180, c = Math.cos(t), H = 9 * Math.min(1, pt / 55), R = 11, y0 = 28, yt = y0 - H * Math.sin(t);
+                    el.innerHTML = `<svg class="a3x" viewBox="0 0 48 48" style="overflow:visible">
+                        <ellipse cx="24" cy="${y0}" rx="21" ry="${(21 * c).toFixed(1)}" fill="#10b981" opacity=".22"/>
+                        <ellipse cx="24" cy="${y0 + 2}" rx="${R}" ry="${(R * c).toFixed(1)}" fill="#000" opacity=".25"/>
+                        <path d="M${24 - R} ${yt.toFixed(1)}L${24 - R} ${y0}A${R} ${(R * c).toFixed(1)} 0 0 0 ${24 + R} ${y0}L${24 + R} ${yt.toFixed(1)}Z" fill="#047857"/>
+                        <ellipse cx="24" cy="${yt.toFixed(1)}" rx="${R}" ry="${(R * c).toFixed(1)}" fill="#10b981" stroke="#fff" stroke-width="3"/></svg>`;
                 }
                 return;
             }
@@ -3362,7 +3387,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                             const panElapsed = now - (state._lastPanAt || 0);
                             // Keep the vehicle smoothly framed during navigation. Small,
                             // frequent non-animated pans avoid the visible 1.5m map jumps.
-                            if (panDist > 0.05 && panElapsed >= 15) {
+                            if (panDist > 0.004 && panElapsed >= 0) {
                                 // animate:false emits no dragstart; leave gesture tracking free
                                 // so a real finger swipe can immediately take over the map.
                                 state.map.panTo([state.renderLat, state.renderLng], { animate: false, noMoveStart: true });
@@ -6515,6 +6540,8 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   sel.value=state.lang==='en'?'en':'ms';
   const isMs=()=>sel.value==='ms'||sel.value.startsWith('id');
   const toMs=t=>[[/Arrive at destination/gi,'anda akan tiba di destinasi'],[/Enter roundabout/gi,'masuk bulatan'],[/Make a U-turn/gi,'buat pusingan U'],[/Keep right/gi,'kekal di kanan'],[/Keep left/gi,'kekal di kiri'],[/Turn right/gi,'belok kanan'],[/Turn left/gi,'belok kiri'],[/Continue straight ahead/gi,'terus ke hadapan'],[/ onto /g,' ke '],[/\bthen in /g,'kemudian dalam '],[/\bthen /g,'kemudian '],[/\bIn (?=\d)/g,'Dalam '],[/kilometers/g,'kilometer'],[/meters/g,'meter'],[/Reached EV charging stop/g,'Tiba di hentian pengecas']].reduce((a,[r,w])=>a.replace(r,w),t);
+  const conv=t=>{const L=I18N[sel.value==='en'?'en':'ms'],O=I18N[sel.value==='en'?'ms':'en'];
+    for(const k in O){if(typeof O[k]==='string'&&O[k]===t&&typeof L[k]==='string')return L[k];}return t;};
   const piper=window.speakText;
   function phone(text,lang){if(typeof tryNativeApkTtsBridge==='function'&&tryNativeApkTtsBridge(text))return;
     const sy=window.speechSynthesis;if(!sy)return;const u=new SpeechSynthesisUtterance(text),all=sy.getVoices();
@@ -6524,7 +6551,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   window.mnPhone=t=>{if(state.voiceEnabled&&t)phone(t,isMs()?'ms':'en');};
   window.speakText=function(text,opts={}){
     if(!state.voiceEnabled||!text)return;
-    const clean=isMs()?toMs(String(text).trim()):String(text).trim();
+    const clean=conv(isMs()?toMs(String(text).trim()):String(text).trim());
     if(sel.value.includes('-'))return piper(clean,opts);
     const now=Date.now();if(!opts.force&&clean===state.lastSpokenPhrase&&now-state.lastSpokenAt<(opts.cooldownMs||1500))return;
     state.lastSpokenPhrase=clean;state.lastSpokenAt=now;phone(clean,sel.value);};
@@ -6869,6 +6896,15 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
       if(dy>80){p.style.transform='translateY(100%)';setTimeout(()=>{m.classList.add('hidden');p.style.transform='';p.style.transition='';},220);}else{p.style.transform='';setTimeout(()=>p.style.transition='',260);}y0=null;};
     handles.forEach(h=>{h.style.touchAction='none';h.addEventListener('pointerdown',start);h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);});});
   const st=document.createElement('style');st.textContent='.mn-grip{padding:0 0 12px;margin-top:-4px;cursor:grab}.mn-grip i{display:block;width:44px;height:5px;border-radius:5px;background:#94a3b8;opacity:.6;margin:auto}.mn-sheet h3{cursor:grab}';document.head.appendChild(st);
+})();
+</script>
+<script>
+(function(){
+  const get=()=>{try{const v=localStorage.getItem('musafir_lang');if(v)return v;}catch(e){}const m=document.cookie.match(/musafir_lang=(ms|en)/);return m?m[1]:null;};
+  const put=()=>{try{localStorage.setItem('musafir_lang',state.lang);}catch(e){}document.cookie='musafir_lang='+state.lang+';max-age=31536000;path=/;SameSite=Lax';document.documentElement.lang=state.lang;};
+  const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);put();};
+  const enforce=()=>{const v=get();if(v&&v!==state.lang)tl.call(window);else put();};
+  enforce();addEventListener('pageshow',enforce);document.addEventListener('visibilitychange',()=>{if(!document.hidden)enforce();});
 })();
 </script>
 </body>
