@@ -2335,7 +2335,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             try { localStorage.setItem('musafir_voice_enabled', state.voiceEnabled ? 'true' : 'false'); } catch (e) {}
 
             if (state.voiceEnabled) {
-                unlockSpeechSynthesis('English voice guidance enabled.');
+                unlockSpeechSynthesis(vt('voice_enabled'));
             } else if ('speechSynthesis' in window) {
                 clearTimeout(state._speakTimer);
                 try {
@@ -2886,7 +2886,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const pinObj = { name: t('dropped_pin'), city: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng };
             const destIcon = L.divIcon({
                 className: '',
-                html: `<div class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-xl flex items-center justify-center text-white"><i class="fa-solid fa-location-dot text-sm"></i></div>`,
+                html: `<div class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-xl flex items-center justify-center text-white"><i class="fa-solid fa-flag-checkered text-sm"></i></div>`,
                 iconSize: [36, 36],
                 iconAnchor: [18, 18]
             });
@@ -4964,7 +4964,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (distToEv <= 40 && !state.evNotified) {
                 state.evNotified = true;
                 showToast(t('ev_reached').replace('{name}', state.evStop.name), 3500);
-                speakText(t('ev_reached').replace('{name}', state.evStop.name));
+                speakText(vt('ev_reached').replace('{name}', state.evStop.name));
                 if (state.map && state.map.hasLayer(state.evMarker)) {
                     state.map.removeLayer(state.evMarker);
                 }
@@ -5094,10 +5094,10 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                             state.lastSpokenStepIdx = -1;
                             state.voiceCueFlags = {};
                             state.activeVoicePair = null;
-                            speakText(t('rerouted_voice'));
+                            speakText(vt('rerouted_voice'));
                         } else {
                             showToast(t('reroute_failed'), 3200);
-                            speakText(t('reroute_failed'));
+                            speakText(vt('reroute_failed'));
                         }
                     } finally {
                         state.isRerouting = false;
@@ -5189,7 +5189,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             updateActiveNavigationProgress(true);
             // Let the user-gesture TTS warm-up settle before speaking the start phrase.
             setTimeout(() => {
-                if (state.isNavigating) speakText(t('nav_started_voice'), { force: true, cooldownMs: 0 });
+                if (state.isNavigating) speakText(vt('nav_started_voice'), { force: true, cooldownMs: 0 });
             }, 450);
         }
 
@@ -5473,7 +5473,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 modal._timer = null;
             }
             modal.classList.remove('hidden');
-            speakText(t('nav_complete_alhamdulillah_voice'), { force: true, cooldownMs: 0 });
+            speakText(vt('nav_complete_alhamdulillah_voice'), { force: true, cooldownMs: 0 });
             let sec = 10;
             const cd = document.getElementById('tripCompleteCountdown');
             if (cd) cd.textContent = `${sec}s`;
@@ -6225,7 +6225,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             clearStartupDuaTimer();
             const modal = document.getElementById('startupDuaModal');
             if (modal) modal.classList.add('hidden');
-            unlockSpeechSynthesis('Voice guidance ready.');
+            unlockSpeechSynthesis();
         }
 
         function refreshDynamicLanguageUi() {
@@ -6537,11 +6537,16 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   const sel=document.getElementById('ttsSelect');
   sel.innerHTML='<option value="ms">Bahasa Melayu</option><option value="en">English</option>';document.getElementById('ttsStatus').style.display='none';
   let saved;try{saved=localStorage.getItem('musafirTts');}catch(e){}
-  sel.value=state.lang==='en'?'en':'ms';
+  let vs;try{vs=localStorage.getItem('musafirVoiceLang');}catch(e){}
+  sel.value=vs==='en'||vs==='ms'?vs:(state.lang==='en'?'en':'ms');
   const isMs=()=>sel.value==='ms'||sel.value.startsWith('id');
   const toMs=t=>[[/Arrive at destination/gi,'anda akan tiba di destinasi'],[/Enter roundabout/gi,'masuk bulatan'],[/Make a U-turn/gi,'buat pusingan U'],[/Keep right/gi,'kekal di kanan'],[/Keep left/gi,'kekal di kiri'],[/Turn right/gi,'belok kanan'],[/Turn left/gi,'belok kiri'],[/Continue straight ahead/gi,'terus ke hadapan'],[/ onto /g,' ke '],[/\bthen in /g,'kemudian dalam '],[/\bthen /g,'kemudian '],[/\bIn (?=\d)/g,'Dalam '],[/kilometers/g,'kilometer'],[/meters/g,'meter'],[/Reached EV charging stop/g,'Tiba di hentian pengecas']].reduce((a,[r,w])=>a.replace(r,w),t);
   const conv=t=>{const L=I18N[sel.value==='en'?'en':'ms'],O=I18N[sel.value==='en'?'ms':'en'];
     for(const k in O){if(typeof O[k]==='string'&&O[k]===t&&typeof L[k]==='string')return L[k];}return t;};
+  window.mnVoiceMs=isMs;
+  const V={ms:{nav_started_voice:'Navigasi bermula. Pandu dengan selamat.',nav_complete_alhamdulillah_voice:'Alhamdulillah, perjalanan telah selesai. Allahumma solli ala Muhammad.',rerouted_voice:'Laluan dikira semula.',reroute_failed:'Tidak dapat mengira semula laluan. Semak sambungan internet.',ev_reached:'Tiba di hentian: {name}',voice_enabled:'Panduan suara diaktifkan.'},
+    en:{nav_started_voice:'Navigation started. Drive safely.',nav_complete_alhamdulillah_voice:'Alhamdulillah, journey completed. Allahumma salli ala Muhammad.',rerouted_voice:'Route recalculated.',reroute_failed:'Unable to recalculate the route. Check your internet connection.',ev_reached:'Reached stop: {name}',voice_enabled:'Voice guidance enabled.'}};
+  window.vt=k=>V[isMs()?'ms':'en'][k]||'';
   const piper=window.speakText;
   function phone(text,lang){if(typeof tryNativeApkTtsBridge==='function'&&tryNativeApkTtsBridge(text))return;
     const sy=window.speechSynthesis;if(!sy)return;const u=new SpeechSynthesisUtterance(text),all=sy.getVoices();
@@ -6559,10 +6564,10 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   const show=()=>{pick.innerHTML=`<span>${sel.options[sel.selectedIndex].text}</span><i class="fa-solid fa-chevron-down"></i>`;};
   const voice=sheet('voiceModal','Suara navigasi'),change=sel.onchange;
   [...sel.options].forEach(o=>{const b=document.createElement('button');b.type='button';b.className='mn-opt';b.textContent=o.text;b.dataset.v=o.value;
-    b.onclick=()=>{sel.value=o.value;if((state.lang!=='en')!==isMs())toggleLanguage();change();show();mark();voice.close();};voice.body.appendChild(b);});
+    b.onclick=()=>{sel.value=o.value;try{localStorage.setItem('musafirVoiceLang',o.value);}catch(e){}change();show();mark();voice.close();};voice.body.appendChild(b);});
   const mark=()=>voice.body.querySelectorAll('.mn-opt').forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value));
   pick.onclick=()=>{mark();voice.open();};show();
-  const syncVoice=()=>{sel.value=state.lang==='en'?'en':'ms';change();show();};
+  const syncVoice=()=>{show();};
   const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);syncVoice();};
   syncVoice();
   // ---------- Tapis mercu tanda ----------
@@ -6846,7 +6851,7 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
 <script>
 /* Arahan suara yang lebih baik (Melayu / English) */
 (function(){
-  const ms=()=>state.lang!=='en';
+  const ms=()=>window.mnVoiceMs?window.mnVoiceMs():state.lang!=='en';
   const ord=n=>ms()?'ke-'+n:['','first','second','third','fourth','fifth','sixth'][n]||n+'th';
   const side=m=>m.includes('left')?(ms()?'kiri':'left'):(ms()?'kanan':'right');
   const lane=st=>{const L=st&&st.lanes;if(!L||L.length<2)return '';const v=L.map((l,i)=>l.valid?i:-1).filter(i=>i>=0);
@@ -6907,5 +6912,57 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
   enforce();addEventListener('pageshow',enforce);document.addEventListener('visibilitychange',()=>{if(!document.hidden)enforce();});
 })();
 </script>
+<script>
+(function(){
+  const AR={zohor_asar:['أُصَلِّي فَرْضَ الظُّهْرِ رَكْعَتَيْنِ قَصْرًا مَجْمُوعًا إِلَيْهِ الْعَصْرُ جَمْعَ تَقْدِيمٍ لِلَّهِ تَعَالَى','أُصَلِّي فَرْضَ الْعَصْرِ رَكْعَتَيْنِ قَصْرًا مَجْمُوعًا بِالظُّهْرِ جَمْعَ تَأْخِيرٍ لِلَّهِ تَعَالَى'],
+    maghrib_isyak:['أُصَلِّي فَرْضَ الْمَغْرِبِ ثَلَاثَ رَكَعَاتٍ مَجْمُوعًا إِلَيْهِ الْعِشَاءُ جَمْعَ تَقْدِيمٍ لِلَّهِ تَعَالَى','أُصَلِّي فَرْضَ الْعِشَاءِ رَكْعَتَيْنِ قَصْرًا مَجْمُوعًا بِالْمَغْرِبِ جَمْعَ تَأْخِيرٍ لِلَّهِ تَعَالَى']};
+  const orig=window.switchJamakQasarTab;
+  window.switchJamakQasarTab=function(pair){orig.apply(this,arguments);
+    const box=document.getElementById('jamakQasarContent');if(!box)return;
+    [...box.children].forEach((c,i)=>{const t=AR[state.jamakQasarPair]?.[i];if(!t||c.querySelector('.mn-ar'))return;
+      const d=document.createElement('div');d.className='mn-ar';d.dir='rtl';d.lang='ar';d.textContent=t;c.appendChild(d);});};
+  const st=document.createElement('style');st.textContent='.mn-ar{font-family:"Noto Naskh Arabic","Amiri","Traditional Arabic",serif;font-size:19px;line-height:2.1;color:#fcd34d;margin-top:6px;text-align:right}';document.head.appendChild(st);
+})();
+</script>
+<script>
+/* Butang back telefon */
+(function(){
+  let exiting=false,mode='exit';
+  const ms=()=>state.lang!=='en';
+  const dlg=document.createElement('div');dlg.id='exitModal';dlg.className='hidden';
+  dlg.innerHTML='<div><i class="fa-solid fa-right-from-bracket"></i><h3></h3><p></p><div class="row"><button type="button" class="no"></button><button type="button" class="yes"></button></div></div>';
+  document.body.appendChild(dlg);
+  const q=s=>dlg.querySelector(s);
+  function ask(m){mode=m;const nav=m==='nav';
+    q('h3').textContent=nav?(ms()?'Hentikan navigasi?':'Stop navigation?'):(ms()?'Tutup MusafirNav?':'Close MusafirNav?');
+    q('p').textContent=nav?(ms()?'Perjalanan semasa akan dihentikan.':'Your current trip will end.'):(ms()?'Tekan Ya untuk keluar dari app.':'Tap Yes to leave the app.');
+    q('.no').textContent=ms()?'Tidak':'No';q('.yes').textContent=ms()?'Ya':'Yes';dlg.classList.remove('hidden');}
+  const hide=()=>dlg.classList.add('hidden');
+  q('.no').onclick=hide;dlg.onclick=e=>{if(e.target===dlg)hide();};
+  q('.yes').onclick=()=>{hide();if(mode==='nav'){stopNavigation(false);return;}
+    exiting=true;history.go(-1);setTimeout(()=>{try{window.close();}catch(e){}showToast(ms()?'Tekan butang Home untuk keluar.':'Press the Home button to leave.');},350);};
+  function back(){
+    if(!dlg.classList.contains('hidden'))return hide();
+    const sheet=[...document.querySelectorAll('.mn-sheet:not(.hidden)')].pop();if(sheet)return sheet.classList.add('hidden');
+    const st=document.getElementById('settingsModal');
+    if(st&&!st.classList.contains('hidden')){if(st.classList.contains('detail'))return st.classList.remove('detail');return closeModal('settingsModal');}
+    const m=[...document.querySelectorAll('[id$="Modal"]:not(.hidden):not(#exitModal)')].pop();
+    if(m)return typeof closeModal==='function'?closeModal(m.id):m.classList.add('hidden');
+    const rp=document.getElementById('routePreviewDrawer');if(rp&&!rp.classList.contains('hidden'))return closeRoutePreview();
+    if(state.isNavigating)return ask('nav');
+    ask('exit');}
+  history.replaceState({mn:0},'');history.pushState({mn:1},'');
+  addEventListener('popstate',()=>{if(exiting)return;history.pushState({mn:1},'');back();});
+})();
+</script>
+<style>
+#exitModal{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.35)}
+#exitModal.hidden{display:none}
+#exitModal>div{width:100%;max-width:20rem;padding:22px;border-radius:24px;text-align:center;background:rgba(255,255,255,.85);color:#0f172a;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+html.dark #exitModal>div{background:rgba(15,23,42,.9);color:#f1f5f9}
+#exitModal i{font-size:26px;color:#10b981}#exitModal h3{font-size:18px;font-weight:800;margin:10px 0 4px}#exitModal p{font-size:13px;opacity:.75;margin-bottom:16px}
+#exitModal .row{display:flex;gap:10px}#exitModal button{flex:1;height:48px;border-radius:24px;font-weight:800}
+#exitModal .no{border:2px solid #059669;color:#059669}#exitModal .yes{background:#059669;color:#fff}
+</style>
 </body>
 </html>
