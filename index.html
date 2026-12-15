@@ -1352,7 +1352,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     </div>
                     <div class="settings-section-title"><i class="fa-solid fa-mosque"></i><span data-settings-label="prayer">Prayer & Musafir</span></div>
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="prayerAlertsTitle">Prayer-time alerts</div><div class="text-[11px] text-slate-500" data-feature-text="prayerAlertsSub">Show reminders when prayer time is near and when it begins</div></div><button id="settingsPrayerAlertsBtn" type="button" onclick="togglePrayerAlerts()" class="settings-value-btn">ON</button></div>
-                    <div class="glass-card rounded-2xl p-3"><div class="text-xs font-extrabold mb-2" data-feature-text="jamakPairTitle">Jamak / Qasar reference</div><div class="grid grid-cols-2 gap-2"><button id="settingsJamakZA" type="button" onclick="switchJamakQasarTab('zohor_asar')" class="settings-value-btn justify-center">Zohor / Asar</button><button id="settingsJamakMI" type="button" onclick="switchJamakQasarTab('maghrib_isyak')" class="settings-value-btn justify-center">Maghrib / Isyak</button></div><p class="text-[10px] text-slate-500 mt-2" data-feature-text="jamakPairSub">Selects the matching pair in the existing Jamak & Qasar panel.</p></div>
+                    <div class="glass-card rounded-2xl p-3" style="display:none" hidden><div class="text-xs font-extrabold mb-2" data-feature-text="jamakPairTitle">Jamak / Qasar reference</div><div class="grid grid-cols-2 gap-2"><button id="settingsJamakZA" type="button" onclick="switchJamakQasarTab('zohor_asar')" class="settings-value-btn justify-center">Zohor / Asar</button><button id="settingsJamakMI" type="button" onclick="switchJamakQasarTab('maghrib_isyak')" class="settings-value-btn justify-center">Maghrib / Isyak</button></div><p class="text-[10px] text-slate-500 mt-2" data-feature-text="jamakPairSub">Selects the matching pair in the existing Jamak & Qasar panel.</p></div>
                 </section>
                 <section data-settings-panel="map" class="settings-panel hidden space-y-3">
                     <div class="settings-section-title"><i class="fa-solid fa-map-location-dot"></i><span data-settings-label="map">Map & Location</span></div>
@@ -6940,7 +6940,12 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
   const hide=()=>dlg.classList.add('hidden');
   q('.no').onclick=hide;dlg.onclick=e=>{if(e.target===dlg)hide();};
   q('.yes').onclick=()=>{hide();if(mode==='nav'){stopNavigation(false);return;}
-    exiting=true;history.go(-1);setTimeout(()=>{try{window.close();}catch(e){}showToast(ms()?'Tekan butang Home untuk keluar.':'Press the Home button to leave.');},350);};
+    exiting=true;
+    for(const o of [window.AndroidApp,window.Android,window.AndroidTts,window.AndroidBridge]){for(const f of ['exitApp','finish','closeApp','quit']){try{if(o&&typeof o[f]==='function'){o[f]();return;}}catch(e){}}}
+    try{window.close();}catch(e){}
+    history.go(-(history.length-1));
+    setTimeout(()=>{showToast(ms()?'Tekan butang Back sekali lagi untuk keluar.':'Press Back once more to leave.',4000);
+      setTimeout(()=>{if(!document.hidden){exiting=false;history.pushState({mn:1},'');}},4500);},400);};
   function back(){
     if(!dlg.classList.contains('hidden'))return hide();
     const sheet=[...document.querySelectorAll('.mn-sheet:not(.hidden)')].pop();if(sheet)return sheet.classList.add('hidden');
