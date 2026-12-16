@@ -2886,9 +2886,9 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const pinObj = { name: t('dropped_pin'), city: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng };
             const destIcon = L.divIcon({
                 className: '',
-                html: `<div class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-xl flex items-center justify-center text-white"><i class="fa-solid fa-flag-checkered text-sm"></i></div>`,
-                iconSize: [36, 36],
-                iconAnchor: [18, 18]
+                html: `<svg width="40" height="52" viewBox="0 0 40 52"><ellipse cx="9" cy="48" rx="6" ry="2.5" fill="#000" opacity=".3"/><path d="M9 48V6" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M9 48V6" stroke="#064e3b" stroke-width="3" stroke-linecap="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981"/><path d="M10 6H22V24H10Z" fill="#059669"/></svg>`,
+                iconSize: [40, 52],
+                iconAnchor: [9, 48]
             });
 
             state.destMarker = L.marker([lat, lng], { icon: destIcon }).addTo(state.map);
@@ -4416,9 +4416,9 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (state.destMarker) state.map.removeLayer(state.destMarker);
             const destIcon = L.divIcon({
                 className: '',
-                html: `<div class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-xl flex items-center justify-center text-white"><i class="fa-solid fa-location-dot text-sm"></i></div>`,
-                iconSize: [36, 36],
-                iconAnchor: [18, 18]
+                html: `<svg width="40" height="52" viewBox="0 0 40 52"><ellipse cx="9" cy="48" rx="6" ry="2.5" fill="#000" opacity=".3"/><path d="M9 48V6" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M9 48V6" stroke="#064e3b" stroke-width="3" stroke-linecap="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981"/><path d="M10 6H22V24H10Z" fill="#059669"/></svg>`,
+                iconSize: [40, 52],
+                iconAnchor: [9, 48]
             });
             state.destMarker = L.marker([dest.lat, dest.lng], { icon: destIcon }).addTo(state.map);
             await fetchAndRenderRoutes();
@@ -4725,10 +4725,12 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             return `<svg viewBox="0 0 48 48" width="100%" height="100%">${right && !mod.includes('uturn') ? `<g transform="matrix(-1 0 0 1 48 0)">${body}</g>` : body}</svg>`;
         }
 
-        function renderManeuver(step) {
+        function renderManeuver(step, dist) {
             const el = document.getElementById('navManeuverIcon');
             if (!el || !step) return;
-            const key = [step.type, step.modifier, step.destinations, JSON.stringify(step.lanes)].join();
+            const far = step.type !== 'arrive' && Number(dist) > 1500;
+            if (far) step = { ...step, type: 'continue', modifier: 'straight', lanes: null, destinations: '' };
+            const key = [step.type, step.modifier, step.destinations, JSON.stringify(step.lanes), far].join();
             if (el.dataset.key === key) return;
             el.dataset.key = key;
             const mod = step.modifier || '';
@@ -5333,7 +5335,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 
             document.getElementById('navStepDistance').textContent = formatDistance(metrics.distToManeuver);
             document.getElementById('navStepInstruction').textContent = metrics.currentStep.instruction;
-            renderManeuver(metrics.currentStep);
+            renderManeuver(metrics.currentStep, metrics.distToManeuver);
 
             const nextPreviewEl = document.getElementById('navNextStepPreview');
             if (nextPreviewEl) {
@@ -5378,7 +5380,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     const groupKey = `group-${candidateGroup.join('-')}`;
                     const firstStep = route.steps[candidateGroup[0]];
                     const firstDistance = firstStep.polyStartMeters - metrics.progressMeters;
-                    if (firstDistance > 0 && firstDistance <= 800 && !state.voiceCueFlags[groupKey]) {
+                    if (firstDistance > 0 && firstDistance <= 1500 && !state.voiceCueFlags[groupKey]) {
                         state.voiceCueFlags[groupKey] = true;
                         state.activeVoicePair = {
                             firstIdx: candidateGroup[0],
@@ -5396,7 +5398,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (active) {
                     const coveredUntil = Number.isInteger(active.lastIdx) ? active.lastIdx : active.secondIdx;
                     state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, coveredUntil);
-                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 800) {
+                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1500) {
                     state.lastSpokenStepIdx = metrics.nextStepIdx;
                     speakText(formatEnglishVoiceInstruction(metrics));
                 }
@@ -6859,8 +6861,13 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
     const where=last<=(L.length-1)/2?(ms()?'kiri':'left'):first>=(L.length-1)/2?(ms()?'kanan':'right'):(ms()?'tengah':'middle');
     return ms()?` Gunakan lorong ${where}.`:` Use the ${where} lane.`;};
   window.formatEnglishVoiceDistance=m=>{m=Math.max(0,m||0);
-    if(m>=1000)return (m/1000).toFixed(1)+(ms()?' kilometer':' kilometres');
-    const r=m<150?Math.max(10,Math.round(m/10)*10):Math.round(m/50)*50;return r+(ms()?' meter':' metres');};
+    if(state.speedUnit==='mph'){
+      const ft=m*3.28084;
+      if(ft<=1000){const r=ft<150?Math.max(10,Math.round(ft/10)*10):Math.round(ft/50)*50;return r+(ms()?' kaki':' feet');}
+      const mi=Math.round(m/1609.344*10)/10;return (mi===1?'1':String(mi))+(ms()?' mil':(mi===1?' mile':' miles'));}
+    const r=m<150?Math.max(10,Math.round(m/10)*10):Math.round(m/50)*50;
+    if(m>999||r>999){const k=Math.round(m/100)/10;return (Number.isInteger(k)?String(k):k.toFixed(1))+(ms()?' kilometer':(k===1?' kilometre':' kilometres'));}
+    return r+(ms()?' meter':' metres');};
   const step=(st,road=true)=>{
     if(!st)return ms()?'Terus ke hadapan':'Continue straight';
     const name=road&&st.name?st.name:'',to=name?(ms()?` ke ${name}`:` onto ${name}`):'',m=st.modifier||'',t=st.type;
@@ -6927,37 +6934,42 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
 <script>
 /* Butang back telefon */
 (function(){
-  let exiting=false,mode='exit';
+  let mode='exit',guard=true,timer;
   const ms=()=>state.lang!=='en';
   const dlg=document.createElement('div');dlg.id='exitModal';dlg.className='hidden';
   dlg.innerHTML='<div><i class="fa-solid fa-right-from-bracket"></i><h3></h3><p></p><div class="row"><button type="button" class="no"></button><button type="button" class="yes"></button></div></div>';
   document.body.appendChild(dlg);
-  const q=s=>dlg.querySelector(s);
+  const q=x=>dlg.querySelector(x);
+  const regard=()=>{if(!guard){history.pushState({mn:1},'');guard=true;}};
   function ask(m){mode=m;const nav=m==='nav';
     q('h3').textContent=nav?(ms()?'Hentikan navigasi?':'Stop navigation?'):(ms()?'Tutup MusafirNav?':'Close MusafirNav?');
-    q('p').textContent=nav?(ms()?'Perjalanan semasa akan dihentikan.':'Your current trip will end.'):(ms()?'Tekan Ya untuk keluar dari app.':'Tap Yes to leave the app.');
-    q('.no').textContent=ms()?'Tidak':'No';q('.yes').textContent=ms()?'Ya':'Yes';dlg.classList.remove('hidden');}
-  const hide=()=>dlg.classList.add('hidden');
+    q('p').textContent=nav?(ms()?'Perjalanan semasa akan dihentikan.':'Your current trip will end.'):(ms()?'Tekan Back sekali lagi untuk keluar.':'Press Back once more to leave.');
+    q('.no').textContent=nav?(ms()?'Tidak':'No'):(ms()?'Kekal':'Stay');q('.yes').textContent=nav?(ms()?'Ya':'Yes'):'OK';
+    dlg.classList.remove('hidden');clearTimeout(timer);
+    if(!nav)timer=setTimeout(hide,4500);}
+  function hide(){clearTimeout(timer);dlg.classList.add('hidden');regard();}
   q('.no').onclick=hide;dlg.onclick=e=>{if(e.target===dlg)hide();};
-  q('.yes').onclick=()=>{hide();if(mode==='nav'){stopNavigation(false);return;}
-    exiting=true;
+  q('.yes').onclick=()=>{if(mode==='nav'){hide();stopNavigation(false);return;}
+    clearTimeout(timer);dlg.classList.add('hidden');
     for(const o of [window.AndroidApp,window.Android,window.AndroidTts,window.AndroidBridge]){for(const f of ['exitApp','finish','closeApp','quit']){try{if(o&&typeof o[f]==='function'){o[f]();return;}}catch(e){}}}
     try{window.close();}catch(e){}
-    history.go(-(history.length-1));
-    setTimeout(()=>{showToast(ms()?'Tekan butang Back sekali lagi untuk keluar.':'Press Back once more to leave.',4000);
-      setTimeout(()=>{if(!document.hidden){exiting=false;history.pushState({mn:1},'');}},4500);},400);};
+    showToast(ms()?'Tekan Back sekali lagi untuk keluar.':'Press Back once more to leave.',3000);
+    timer=setTimeout(regard,3200);};
+  // pulangkan 'layer' (sudah diurus), 'nav' atau 'exit'
   function back(){
-    if(!dlg.classList.contains('hidden'))return hide();
-    const sheet=[...document.querySelectorAll('.mn-sheet:not(.hidden)')].pop();if(sheet)return sheet.classList.add('hidden');
+    if(!dlg.classList.contains('hidden')){hide();return 'layer';}
+    const sheet=[...document.querySelectorAll('.mn-sheet:not(.hidden)')].pop();if(sheet){sheet.classList.add('hidden');return 'layer';}
     const st=document.getElementById('settingsModal');
-    if(st&&!st.classList.contains('hidden')){if(st.classList.contains('detail'))return st.classList.remove('detail');return closeModal('settingsModal');}
+    if(st&&!st.classList.contains('hidden')){if(st.classList.contains('detail'))st.classList.remove('detail');else closeModal('settingsModal');return 'layer';}
     const m=[...document.querySelectorAll('[id$="Modal"]:not(.hidden):not(#exitModal)')].pop();
-    if(m)return typeof closeModal==='function'?closeModal(m.id):m.classList.add('hidden');
-    const rp=document.getElementById('routePreviewDrawer');if(rp&&!rp.classList.contains('hidden'))return closeRoutePreview();
-    if(state.isNavigating)return ask('nav');
-    ask('exit');}
+    if(m){typeof closeModal==='function'?closeModal(m.id):m.classList.add('hidden');return 'layer';}
+    const rp=document.getElementById('routePreviewDrawer');if(rp&&!rp.classList.contains('hidden')){closeRoutePreview();return 'layer';}
+    return state.isNavigating?'nav':'exit';}
   history.replaceState({mn:0},'');history.pushState({mn:1},'');
-  addEventListener('popstate',()=>{if(exiting)return;history.pushState({mn:1},'');back();});
+  addEventListener('popstate',()=>{guard=false;const r=back();
+    if(r==='layer'){regard();return;}
+    if(r==='nav'){regard();ask('nav');return;}
+    ask('exit');}); // back pertama: notis tanpa guard, back kedua keluar terus
 })();
 </script>
 <style>
