@@ -5376,12 +5376,20 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     }
                 }
 
+                const spd = Math.max(state._speed || 0, (state.speedKmh || 0) / 3.6, 5);
+                // tiga peringkat ikut kelajuan: awal (~60s, jalan laju), utama (~30s), akhir (~8s)
+                const T = { early: Math.min(2000, spd * 60), main: Math.min(700, Math.max(150, spd * 30)), fin: Math.min(150, Math.max(40, spd * 8)) };
+                const fl = state.voiceCueFlags, nIdx = metrics.nextStepIdx, nStep = route.steps[nIdx], d = metrics.distToManeuver;
+                const cueTypes = ['turn', 'end of road', 'fork', 'off ramp', 'on ramp', 'roundabout', 'rotary', 'exit', 'merge', 'roundabout turn'];
+                const speakable = nStep && cueTypes.includes(nStep.type);
+
                 if (!state.activeVoicePair && hasGroup) {
                     const groupKey = `group-${candidateGroup.join('-')}`;
                     const firstStep = route.steps[candidateGroup[0]];
                     const firstDistance = firstStep.polyStartMeters - metrics.progressMeters;
-                    if (firstDistance > 0 && firstDistance <= 1500 && !state.voiceCueFlags[groupKey]) {
-                        state.voiceCueFlags[groupKey] = true;
+                    if (firstDistance > 0 && firstDistance <= T.main && !fl[groupKey]) {
+                        fl[groupKey] = true;
+                        candidateGroup.forEach(i => { fl['e' + i] = true; fl['m' + i] = true; });
                         state.activeVoicePair = {
                             firstIdx: candidateGroup[0],
                             secondIdx: candidateGroup[1],
@@ -5398,9 +5406,24 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (active) {
                     const coveredUntil = Number.isInteger(active.lastIdx) ? active.lastIdx : active.secondIdx;
                     state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, coveredUntil);
-                } else if (!hasGroup && metrics.nextStepIdx > state.lastSpokenStepIdx && metrics.distToManeuver <= 1500) {
-                    state.lastSpokenStepIdx = metrics.nextStepIdx;
-                    speakText(formatEnglishVoiceInstruction(metrics));
+                }
+                if (speakable && d > 0) {
+                    const ramp = ['off ramp', 'exit', 'fork'].includes(nStep.type);
+                    if ((spd >= 16 || ramp) && d <= T.early && d > T.main + 100 && !fl['e' + nIdx] && !fl['m' + nIdx]) {
+                        fl['e' + nIdx] = true;
+                        const ms = window.mnVoiceMs ? window.mnVoiceMs() : state.lang !== 'en';
+                        speakText(`${ms ? 'Dalam' : 'In'} ${formatEnglishVoiceDistance(d)}, ${formatEnglishVoiceStep(nStep).replace(/^./, c => c.toLowerCase())}.`);
+                    } else if (d <= T.main && d > T.fin && !fl['m' + nIdx]) {
+                        fl['e' + nIdx] = fl['m' + nIdx] = true;
+                        if (!(active && active.stepIdxs && active.stepIdxs.includes(nIdx))) {
+                            state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, nIdx);
+                            speakText(formatEnglishVoiceInstruction(metrics));
+                        }
+                    } else if (d <= T.fin && !fl['f' + nIdx]) {
+                        fl['e' + nIdx] = fl['m' + nIdx] = fl['f' + nIdx] = true;
+                        state.lastSpokenStepIdx = Math.max(state.lastSpokenStepIdx, nIdx);
+                        speakText(formatEnglishVoiceShortTurn(nStep), { force: true });
+                    }
                 }
             }
         }
@@ -6870,7 +6893,7 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
     return r+(ms()?' meter':' metres');};
   const step=(st,road=true)=>{
     if(!st)return ms()?'Terus ke hadapan':'Continue straight';
-    const name=road&&st.name?st.name:'',to=name?(ms()?` ke ${name}`:` onto ${name}`):'',m=st.modifier||'',t=st.type;
+    const ramp=['off ramp','exit','fork','on ramp'].includes(st.type),name=road?(ramp?(st.destinations||st.name):st.name)||'':'',to=name?(ms()?` ke ${name}`:` onto ${name}`):'',m=st.modifier||'',t=st.type;
     if(t==='arrive')return ms()?'Anda akan tiba di destinasi':'You will arrive at your destination';
     if(t==='roundabout'||t==='rotary'||t==='roundabout turn')return st.exit?(ms()?`Di bulatan, ambil simpang keluar ${ord(st.exit)}${to}`:`At the roundabout, take the ${ord(st.exit)} exit${to}`):(ms()?`Masuk bulatan${to}`:`Enter the roundabout${to}`);
     if(m.includes('uturn'))return ms()?'Buat pusingan U':'Make a U-turn';
