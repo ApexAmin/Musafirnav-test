@@ -1343,6 +1343,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 </section>
 
                 <section data-settings-panel="prayer" class="settings-panel hidden space-y-3">
+                    <button type="button" id="testPrayerNote" class="w-full py-3 rounded-2xl bg-emerald-600 text-white text-xs font-black">Uji notifikasi solat (semasa navigasi)</button>
                     <div class="p-3 rounded-2xl bg-white/10 flex items-center justify-between gap-3">
                         <span class="text-xs font-black">Format waktu solat</span>
                         <div class="flex gap-1">
@@ -6708,19 +6709,28 @@ html:not(.dark) #settingsModal [class*="bg-slate-9"],html:not(.dark) #settingsMo
   document.body.appendChild(note);
   let timer;const hide=()=>{clearTimeout(timer);note.classList.remove('show');};
   const original=window.showPrayerRerouteBubble;
+  const ms=()=>state.lang!=='en';
+  function show(prayer){
+    const name=(I18N[state.lang].prayers&&I18N[state.lang].prayers[prayer])||prayer||(ms()?'Solat':'Prayer');
+    note.querySelector('b').textContent=ms()?'Masuk waktu '+name:'Time for '+name+' prayer';
+    note.querySelector('small').textContent=ms()?'Tambah hentian ke masjid / ruang solat terdekat?':'Add a stop at the nearest mosque or prayer room?';
+    note.classList.remove('show');void note.offsetWidth;note.classList.add('show');
+    clearTimeout(timer);timer=setTimeout(hide,15000);}
   window.showPrayerRerouteBubble=function(prayer){
     if(!state.isNavigating)return original.apply(this,arguments);
-    const name=I18N[state.lang].prayers?.[prayer]||prayer||'Solat';
-    note.querySelector('b').textContent='Masuk waktu '+name;note.classList.remove('show');void note.offsetWidth;note.classList.add('show');
-    clearTimeout(timer);timer=setTimeout(hide,15000);
-  };
-  note.querySelector('button').onclick=async()=>{hide();showToast('Mencari masjid terdekat...');
-    try{const found=await find('solat');if(!found.length)return showToast('Tiada masjid atau surau dijumpai berdekatan route.',4000);
-      if(state.isNavigating)await addStop(found[0],'solat');}catch(e){showToast('Carian gagal. Cuba lagi.',4000);}};
+    show(prayer);};
+  window.mnTestPrayerNote=()=>show('Zohor');
+  note.querySelector('button').onclick=async()=>{hide();showToast(ms()?'Mencari masjid terdekat...':'Finding the nearest mosque...');
+    let spot=null;
+    try{const found=await find('solat');spot=found[0]||null;}catch(e){console.warn('Solat (route):',e);}
+    if(!spot){try{const list=await smartSearch('masjid');spot=list&&list[0];}catch(e){console.warn('Solat (carian):',e);}}
+    if(!spot)return showToast(ms()?'Tiada masjid atau surau dijumpai. Semak internet.':'No mosque or surau found. Check your internet.',4000);
+    if(!state.isNavigating)return showToast(ms()?'Navigasi tidak aktif.':'Navigation is not active.',3000);
+    try{await addStop(spot,'solat');}catch(e){console.warn(e);showToast(ms()?'Gagal menambah hentian.':'Could not add the stop.',4000);}};
 })();
 </script>
 <style>
-#solatNote{position:fixed;left:12px;right:12px;bottom:170px;z-index:55;max-width:28rem;margin:auto;display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;overflow:hidden;background:#064e3b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;visibility:hidden;transform:translateY(20px);transition:.3s}
+#solatNote{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 190px);z-index:85;max-width:28rem;margin:auto;display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;overflow:hidden;background:#064e3b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;visibility:hidden;transform:translateY(20px);transition:.3s}
 #solatNote.show{opacity:1;visibility:visible;transform:none}
 #solatNote div{flex:1}#solatNote b,#solatNote small{display:block}#solatNote small{font-size:12px;opacity:.85}
 #solatNote button{min-width:64px;min-height:48px;border-radius:14px;background:#fff;color:#065f46;font-weight:900}
@@ -7004,5 +7014,10 @@ html.dark #exitModal>div{background:rgba(15,23,42,.9);color:#f1f5f9}
 #exitModal .row{display:flex;gap:10px}#exitModal button{flex:1;height:48px;border-radius:24px;font-weight:800}
 #exitModal .no{border:2px solid #059669;color:#059669}#exitModal .yes{background:#059669;color:#fff}
 </style>
+<script>
+document.getElementById('testPrayerNote').onclick=()=>{
+  if(!state.isNavigating){showToast(state.lang==='en'?'Start navigation first, then tap this to test.':'Mulakan navigasi dahulu, kemudian tekan butang ini.',3500);return;}
+  closeModal('settingsModal');window.mnTestPrayerNote();};
+</script>
 </body>
 </html>
