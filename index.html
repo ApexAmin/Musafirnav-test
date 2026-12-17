@@ -5379,7 +5379,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 
                 const spd = Math.max(state._speed || 0, (state.speedKmh || 0) / 3.6, 5);
                 // tiga peringkat ikut kelajuan: awal (~60s, jalan laju), utama (~30s), akhir (~8s)
-                const T = { early: Math.min(2000, spd * 60), main: Math.min(700, Math.max(150, spd * 30)), fin: Math.min(150, Math.max(40, spd * 8)) };
+                const T = { early: Math.min(2000, spd * 60), main: Math.min(500, Math.max(150, spd * 30)), fin: Math.min(80, Math.max(30, spd * 8)) };
                 const fl = state.voiceCueFlags, nIdx = metrics.nextStepIdx, nStep = route.steps[nIdx], d = metrics.distToManeuver;
                 const cueTypes = ['turn', 'end of road', 'fork', 'off ramp', 'on ramp', 'roundabout', 'rotary', 'exit', 'merge', 'roundabout turn'];
                 const speakable = nStep && cueTypes.includes(nStep.type);
@@ -6917,7 +6917,7 @@ html:not(.dark) #routePreviewDrawer{background:rgba(255,255,255,.82)!important;-
       return (t==='end of road'?(ms()?'Di hujung jalan, ':'At the end of the road, '):'')+(ms()?`belok ${sd}${to}`:`turn ${sd}${to}`).replace(/^./,c=>t==='end of road'?c:c.toUpperCase());}
     return ms()?`Terus ke hadapan${to}`:`Continue straight${to}`;};
   window.formatEnglishVoiceStep=st=>step(st);
-  window.formatEnglishVoiceShortTurn=st=>(ms()?'Sekarang, ':'Now, ')+step(st,false).replace(/^./,c=>c.toLowerCase());
+  window.formatEnglishVoiceShortTurn=st=>step(st,false).replace(/^./,c=>c.toUpperCase())+'.';
   window.formatEnglishVoiceInstruction=metrics=>{
     const a=metrics.currentStep,b=metrics.upcomingStep,d=formatEnglishVoiceDistance(metrics.distToManeuver),inn=ms()?'Dalam':'In';
     let out=`${inn} ${d}, ${step(a).replace(/^./,c=>c.toLowerCase())}.`;
