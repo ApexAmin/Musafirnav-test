@@ -62,6 +62,8 @@ const STYLE=d=>{
       v('park','fill','park',{'fill-color':c.green}),
       v('water','fill','water',{'fill-color':c.water}),
       v('river','line','waterway',{'line-color':c.water,'line-width':1.5}),
+      v('bld','fill','building',{'fill-color':d?'#18233a':'#e6ebf1'},{minzoom:14}),
+      v('bld-line','line','building',{'line-color':d?'#3a4a67':'#b4bfcc','line-width':['interpolate',['linear'],['zoom'],14,.4,18,1.1]},{minzoom:14}),
       ...roads.map(r=>r[0]),...roads.map(r=>r[1]),
       v('road-name','symbol','transportation_name',text,{minzoom:13,layout:{'symbol-placement':'line','text-field':name,'text-font':font,'text-size':12}}),
       v('poi','symbol','poi',text,{minzoom:13,
@@ -2721,7 +2723,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             state.map.on('rotate', () => {
                 document.getElementById('compassIcon').style.transform = `rotate(${-45 - state.map.gl.getBearing()}deg)`;
             });
-            try { if (localStorage.getItem('musafir3D') === '1') toggleViewMode(true); } catch (e) {}
+            try { if (localStorage.getItem('musafir3D') !== '0') toggleViewMode(true); } catch (e) {}
             let pinchDist = 0, pinchAng = null;
             const angle = t => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX) * 180 / Math.PI;
             const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -3295,12 +3297,10 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 const pt = Math.round(g.getPitch());
                 if (el.dataset.k !== 'dot' + pt) {
                     el.dataset.k = 'dot' + pt;
-                    const t = pt * Math.PI / 180, c = Math.cos(t), H = 9 * Math.min(1, pt / 55), R = 11, y0 = 28, yt = y0 - H * Math.sin(t);
+                    const t = pt * Math.PI / 180, c = Math.cos(t), R = 11, y0 = 26;
                     el.innerHTML = `<svg class="a3x" viewBox="0 0 48 48" style="overflow:visible">
                         <ellipse cx="24" cy="${y0}" rx="21" ry="${(21 * c).toFixed(1)}" fill="#10b981" opacity=".22"/>
-                        <ellipse cx="24" cy="${y0 + 2}" rx="${R}" ry="${(R * c).toFixed(1)}" fill="#000" opacity=".25"/>
-                        <path d="M${24 - R} ${yt.toFixed(1)}L${24 - R} ${y0}A${R} ${(R * c).toFixed(1)} 0 0 0 ${24 + R} ${y0}L${24 + R} ${yt.toFixed(1)}Z" fill="#047857"/>
-                        <ellipse cx="24" cy="${yt.toFixed(1)}" rx="${R}" ry="${(R * c).toFixed(1)}" fill="#10b981" stroke="#fff" stroke-width="3"/></svg>`;
+                        <ellipse cx="24" cy="${y0}" rx="${R}" ry="${(R * c).toFixed(1)}" fill="#10b981" stroke="#fff" stroke-width="3"/></svg>`;
                 }
                 return;
             }
@@ -5161,9 +5161,9 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             if (state.destMarker) {
                 const navDotIcon = L.divIcon({
                     className: '',
-                    html: `<div class="relative w-7 h-7 flex items-center justify-center"><span class="absolute w-7 h-7 rounded-full bg-rose-500/35 animate-ping"></span><div class="relative w-5 h-5 rounded-full bg-rose-600 border-[2.5px] border-white shadow-lg flex items-center justify-center"><span class="w-1.5 h-1.5 rounded-full bg-white"></span></div></div>`,
-                    iconSize: [28, 28],
-                    iconAnchor: [14, 14]
+                    html: `<svg width="40" height="52" viewBox="0 0 40 52"><ellipse cx="9" cy="48" rx="6" ry="2.5" fill="#000" opacity=".3"/><path d="M9 48V6" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M9 48V6" stroke="#064e3b" stroke-width="3" stroke-linecap="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M10 6H34L28 15L34 24H10Z" fill="#10b981"/><path d="M10 6H22V24H10Z" fill="#059669"/></svg>`,
+                    iconSize: [40, 52],
+                    iconAnchor: [9, 48]
                 });
                 state.destMarker.setIcon(navDotIcon);
             }
@@ -7018,6 +7018,10 @@ html.dark #exitModal>div{background:rgba(15,23,42,.9);color:#f1f5f9}
 document.getElementById('testPrayerNote').onclick=()=>{
   if(!state.isNavigating){showToast(state.lang==='en'?'Start navigation first, then tap this to test.':'Mulakan navigasi dahulu, kemudian tekan butang ini.',3500);return;}
   closeModal('settingsModal');window.mnTestPrayerNote();};
+</script>
+<script>
+(function(){const f=window.confirmAndStartNavigation;
+  window.confirmAndStartNavigation=function(){const r=f.apply(this,arguments);try{toggleViewMode(true);}catch(e){}return r;};})();
 </script>
 </body>
 </html>
