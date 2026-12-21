@@ -1323,6 +1323,14 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 </section>
 
                 <section data-settings-panel="navigation" class="settings-panel hidden space-y-3">
+                    <div class="p-3 rounded-2xl bg-white/10 flex items-center justify-between gap-3">
+                        <span class="text-xs font-black" id="navZoomLabel">Jarak zoom asas</span>
+                        <div class="flex gap-1" id="navZoomBtns">
+                            <button type="button" class="clk" data-z="near">Dekat</button>
+                            <button type="button" class="clk" data-z="mid">Sederhana</button>
+                            <button type="button" class="clk" data-z="far">Jauh</button>
+                        </div>
+                    </div>
                     <div class="settings-section-title"><i class="fa-solid fa-route"></i><span data-settings-label="navigation">Navigation</span></div>
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="settings-icon bg-emerald-500/15 text-emerald-300"><i class="fa-solid fa-gauge-high"></i></div><div><div data-i18n="set_speed_title" class="text-xs font-extrabold text-white">Speed Unit</div><div data-i18n="set_speed_sub" class="text-[11px] text-emerald-200/70">Kilometers or Miles per hour</div></div></div><button onclick="toggleSpeedUnit()" id="settingsSpeedUnitBtn" class="settings-value-btn">KM/H</button></div>
                     <p class="settings-note" data-settings-note="navigation">The speed unit setting controls the distance and speed units shown during navigation.</p>
@@ -2959,7 +2967,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             state.renderLat = state.userLat;
             state.renderLng = state.userLng;
             runProgrammaticMapMove(() => {
-                state.map.setView([state.userLat, state.userLng], state.isNavigating ? 17 : 15, { animate: true, duration: 0.35 });
+                state.map.setView([state.userLat, state.userLng], state.isNavigating ? (window.mnNavZoom ? window.mnNavZoom() : 17) : 15, { animate: true, duration: 0.35 });
             });
             state._lastPanLat = state.userLat;
             state._lastPanLng = state.userLng;
@@ -3266,27 +3274,11 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 
         // Zoom ikut kelajuan
         function navAutoZoom(now, dtSec) {
-            build3DArrow();
             if (!state.isNavigating || state.navFreePan || state._twisting || !state.map) return;
-            if (now - (state._userZoomAt || -1e9) < 12000) return;
-            const kmh = (state._speed || 0) * 3.6;
-            const target = Math.max(15.5, Math.min(18, 18 - (kmh - 15) * 0.032));
+            if (now - (state._userZoomAt || -1e9) < 6000) return;
+            const target = window.mnNavZoom();
             const z = state.map.getZoom();
-            if (Math.abs(target - z) > 0.03) state.map.zoomIn((target - z) * Math.min(1, dtSec * 1.2));
-        }
-
-        // Arrow 3D sebenar: lapisan bertindan mengikut perspektif peta
-        function build3DArrow() {
-            const el = document.getElementById('userGpsArrowEl');
-            const svg = el && el.querySelector('svg');
-            return;
-            for (let i = 0; i < 7; i++) {
-                const c = svg.cloneNode(true);
-                c.classList.add('mn-layer');
-                c.style.cssText = `position:absolute;left:${svg.offsetLeft}px;top:${svg.offsetTop}px;width:${svg.clientWidth}px;height:${svg.clientHeight}px;transform:translateZ(${i * 1.6}px)`;
-                if (i < 6) c.querySelectorAll('[fill]').forEach(n => { if (n.getAttribute('fill') !== 'none') n.setAttribute('fill', '#0369a1'); });
-                el.appendChild(c);
-            }
+            if (Math.abs(target - z) > 0.02) state.map.zoomIn((target - z) * Math.min(1, dtSec * 1.5));
         }
 
         // Arrow 3D dilukis sendiri (unjuran SVG), tak bergantung pada CSS 3D
@@ -7022,6 +7014,27 @@ document.getElementById('testPrayerNote').onclick=()=>{
 <script>
 (function(){const f=window.confirmAndStartNavigation;
   window.confirmAndStartNavigation=function(){const r=f.apply(this,arguments);try{toggleViewMode(true);}catch(e){}return r;};})();
+</script>
+<script>
+/* Zoom navigasi: jarak asas + ikut kelajuan; pulang sendiri selepas disentuh */
+(function(){
+  const BASE={near:18,mid:17.4,far:16.7},L={ms:{label:'Jarak zoom asas',near:'Dekat',mid:'Sederhana',far:'Jauh'},en:{label:'Base zoom distance',near:'Near',mid:'Medium',far:'Far'}};
+  let pref='mid';try{pref=localStorage.getItem('musafirNavZoom')||'mid';}catch(e){}
+  window.mnNavZoom=()=>{const kmh=Math.max(0,(state._speed||0)*3.6);
+    return (BASE[pref]||17.4)-Math.max(0,Math.min(1.8,(kmh-20)/90*1.8));};
+  const btns=[...document.querySelectorAll('#navZoomBtns .clk')];
+  const paint=()=>{const t=L[state.lang==='en'?'en':'ms'];document.getElementById('navZoomLabel').textContent=t.label;
+    btns.forEach(b=>{b.textContent=t[b.dataset.z];b.classList.toggle('on',b.dataset.z===pref);});};
+  btns.forEach(b=>b.onclick=()=>{pref=b.dataset.z;try{localStorage.setItem('musafirNavZoom',pref);}catch(e){}state._userZoomAt=0;paint();});
+  const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);paint();};paint();
+  // pulang ke paparan navigasi asal selepas beberapa saat tanpa sentuhan
+  let touching=0,last=0;const el=document.getElementById('map')||document.body;
+  ['touchstart','pointerdown','wheel'].forEach(n=>el.addEventListener(n,()=>{last=performance.now();if(n!=='wheel')touching++;},{capture:true,passive:true}));
+  ['touchend','touchcancel','pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>{last=performance.now();touching=Math.max(0,touching-1);},{capture:true,passive:true}));
+  setInterval(()=>{if(!state.isNavigating||!state.navFreePan)return;
+    if(performance.now()-last<6000)return;
+    state._userZoomAt=0;recenterMap();},500);
+})();
 </script>
 </body>
 </html>
