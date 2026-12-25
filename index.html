@@ -3243,7 +3243,10 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 if (!best || d < best.d) best = { d, i, u, lat: p[i][0] + (p[i + 1][0] - p[i][0]) * u, lng: p[i][1] + (p[i + 1][1] - p[i][1]) * u };
             }
             state._offDist = best ? best.d : Infinity;
-            if (!best || best.d > 28) return raw;
+            const acc = Number.isFinite(state.gpsAccuracy) ? state.gpsAccuracy : 15;
+            const snapR = Math.max(10, Math.min(25, acc * 1.2));
+            if (!best || best.d > (state._unsnapped ? snapR * 0.6 : snapR)) { state._unsnapped = true; state._pm = undefined; return raw; }
+            state._unsnapped = false;
             // titik ~25 m di hadapan supaya arah stabil di jalan lurus
             let j = best.i + 1;
             while (j < p.length - 1 && haversineMeters(best.lat, best.lng, p[j][0], p[j][1]) < 25) j++;
@@ -7034,6 +7037,37 @@ document.getElementById('testPrayerNote').onclick=()=>{
   setInterval(()=>{if(!state.isNavigating||!state.navFreePan)return;
     if(performance.now()-last<6000)return;
     state._userZoomAt=0;recenterMap();},500);
+})();
+</script>
+<script>
+/* Peringatan Solat Jumaat semasa app dibuka (1 jam sebelum hingga 15 minit selepas Zohor) */
+(function(){
+  const KEY='musafirZohor';
+  const mins=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;};
+  const upd=window.updateNextPrayerWidget;
+  window.updateNextPrayerWidget=function(){const r=upd.apply(this,arguments);
+    try{const z=state.activeZone&&state.activeZone.times&&state.activeZone.times.Zohor;if(mins(z)!==null)localStorage.setItem(KEY,z);}catch(e){}return r;};
+  function zohor(){let z=state.activeZone&&state.activeZone.times&&state.activeZone.times.Zohor;
+    if(mins(z)===null){try{z=localStorage.getItem(KEY);}catch(e){}}
+    return mins(z)!==null?mins(z):13*60+15;}   // anggaran jika belum pernah ada data
+  const T={
+    ms:{badge:'Peringatan Jumaat',title:'Hari ini hari Jumaat. Jangan lupa solat Jumaat.',
+      arabic:'يَا أَيُّهَا الَّذِينَ آمَنُوا إِذَا نُودِيَ لِلصَّلَاةِ مِنْ يَوْمِ الْجُمُعَةِ فَاسْعَوْا إِلَىٰ ذِكْرِ اللَّهِ وَذَرُوا الْبَيْعَ',
+      meaning:'"Wahai orang-orang yang beriman! Apabila diseru azan untuk solat pada hari Jumaat, maka segeralah pergi mengingati Allah dan tinggalkan jual beli." (Surah Al-Jumu\'ah: 9)',
+      note:(t,d)=>`Waktu Zohor kira-kira ${t}. ${d>0?`Masuk dalam ${d} minit.`:'Telah masuk waktu. Bersegera ke masjid.'} Anda boleh tambah hentian ke masjid dalam navigasi.`},
+    en:{badge:'Friday reminder',title:'Today is Friday. Do not forget Jumu\'ah prayer.',
+      arabic:'يَا أَيُّهَا الَّذِينَ آمَنُوا إِذَا نُودِيَ لِلصَّلَاةِ مِنْ يَوْمِ الْجُمُعَةِ فَاسْعَوْا إِلَىٰ ذِكْرِ اللَّهِ وَذَرُوا الْبَيْعَ',
+      meaning:'"O you who believe! When the call is made for prayer on Friday, hasten to the remembrance of Allah and leave off trade." (Surah Al-Jumu\'ah: 62:9)',
+      note:(t,d)=>`Zohor is around ${t}. ${d>0?`Starts in ${d} minutes.`:'It has begun. Head to the mosque.'} You can add a mosque stop during navigation.`}};
+  const open=window.openStartupDuaPopup;
+  window.openStartupDuaPopup=function(){
+    const now=new Date(),nm=now.getHours()*60+now.getMinutes(),z=zohor();
+    if(now.getDay()===5&&nm>=z-60&&nm<=z+15){
+      const lang=state.lang==='en'?'en':'ms',o=STARTUP_MUSAFIR_REMINDERS_BY_LANG,backup=o[lang],t=T[lang];
+      const clock=typeof fmtPrayer==='function'?fmtPrayer(String(Math.floor(z/60)).padStart(2,'0')+':'+String(z%60).padStart(2,'0')):'';
+      o[lang]=[{badge:t.badge,title:t.title,arabic:t.arabic,meaning:t.meaning,note:t.note(clock,z-nm)}];
+      try{return open.apply(this,arguments);}finally{o[lang]=backup;}}
+    return open.apply(this,arguments);};
 })();
 </script>
 </body>
