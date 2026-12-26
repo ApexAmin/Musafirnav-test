@@ -1307,6 +1307,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                 <button type="button" data-settings-category="prayer" onclick="setSettingsCategory('prayer')" class="settings-category"><i class="fa-solid fa-mosque"></i><span data-settings-label="prayer">Prayer & Musafir</span></button>
                 <button type="button" data-settings-category="map" onclick="setSettingsCategory('map')" class="settings-category"><i class="fa-solid fa-map-location-dot"></i><span data-settings-label="map">Map & Location</span></button>
                 <button type="button" data-settings-category="performance" onclick="setSettingsCategory('performance')" class="settings-category"><i class="fa-solid fa-battery-half"></i><span data-settings-label="performance">Performance & Battery</span></button>
+                <button type="button" data-settings-category="alerts" onclick="setSettingsCategory('alerts')" class="settings-category"><i class="fa-solid fa-triangle-exclamation"></i><span data-settings-label="alerts">Amaran Bencana</span></button>
                 <button type="button" data-settings-category="notifications" onclick="setSettingsCategory('notifications')" class="settings-category"><i class="fa-solid fa-bell"></i><span data-settings-label="notifications">Notifications</span></button>
                 <button type="button" data-settings-category="privacy" onclick="setSettingsCategory('privacy')" class="settings-category"><i class="fa-solid fa-shield-halved"></i><span data-settings-label="privacy">Privacy</span></button>
                 <button type="button" data-settings-category="diagnostics" onclick="setSettingsCategory('diagnostics')" class="settings-category"><i class="fa-solid fa-stethoscope"></i><span data-settings-label="diagnostics">Diagnostics</span></button>
@@ -1375,6 +1376,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="performanceModeTitle">Animation mode</div><div id="settingsPerformanceDescription" class="text-[11px] text-slate-500">Balanced</div></div><button id="settingsPerformanceBtn" type="button" onclick="togglePerformanceMode()" class="settings-value-btn">Balanced</button></div>
                     <div class="settings-note" data-feature-text="performanceNote">Battery Saver reduces idle map animation refreshes only. Active navigation keeps its existing smooth update rate; GPS sampling is unchanged.</div>
                 </section>
+                <section data-settings-panel="alerts" class="settings-panel hidden space-y-3" id="alertsPanel"></section>
                 <section data-settings-panel="notifications" class="settings-panel hidden space-y-3">
                     <div class="settings-section-title"><i class="fa-solid fa-bell"></i><span data-settings-label="notifications">Notifications</span></div>
                     <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-extrabold" data-feature-text="fiveMinTitle">5-minute prayer reminder</div><div class="text-[11px] text-slate-500" data-feature-text="fiveMinSub">Show an alert about five minutes before prayer time</div></div><button id="settingsFiveMinBtn" type="button" onclick="toggleFiveMinutePrayerAlert()" class="settings-value-btn">ON</button></div>
@@ -2371,7 +2373,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
         }
 
         function setSettingsCategory(category) {
-            const allowed = ['general','navigation','voice','prayer','map','performance','notifications','privacy','diagnostics','about'];
+            const allowed = ['general','navigation','voice','prayer','map','performance','notifications','alerts','privacy','diagnostics','about'];
             if (!allowed.includes(category)) category = 'general';
             document.querySelectorAll('[data-settings-panel]').forEach(panel => {
                 panel.classList.toggle('hidden', panel.getAttribute('data-settings-panel') !== category);
@@ -2384,7 +2386,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
             const labels = {
                 general: ['General','Umum'], navigation: ['Navigation','Navigasi'], voice: ['Voice & Audio','Suara & Audio'],
                 prayer: ['Prayer & Musafir','Solat & Musafir'], map: ['Map & Location','Peta & Lokasi'],
-                performance: ['Performance & Battery','Prestasi & Bateri'], notifications: ['Notifications','Notifikasi'],
+                performance: ['Performance & Battery','Prestasi & Bateri'], notifications: ['Notifications','Notifikasi'], alerts: ['Disaster Alerts','Amaran Bencana'],
                 privacy: ['Privacy','Privasi'], diagnostics: ['Diagnostics','Diagnostik'], about: ['About','Perihal']
             };
             document.querySelectorAll('[data-settings-label]').forEach(el => {
@@ -6395,7 +6397,7 @@ html.dark .maplibregl-popup-content{background:#0f172a;color:#e2e8f0}
 <script>
 (function(){
   const modal=document.getElementById('settingsModal'), grid=document.getElementById('settingsCategoryGrid');
-  const groups=[['Umum','General',['general','map','navigation','voice']],['Solat dan peringatan','Prayer and reminders',['prayer','notifications']],['Sistem','System',['performance','privacy','diagnostics','about']]];
+  const groups=[['Umum','General',['general','map','navigation','voice']],['Peringatan dan amaran','Reminders and alerts',['prayer','alerts','notifications']],['Sistem','System',['performance','privacy','diagnostics','about']]];
   const heads=groups.map(([ms,en,keys])=>{const h=document.createElement('div');h.className='set-group';h.dataset.ms=ms;h.dataset.en=en;h.textContent=ms;grid.appendChild(h);
     keys.forEach((k,i)=>{const b=grid.querySelector('[data-settings-category="'+k+'"]');b.classList.toggle('last',i===keys.length-1);grid.appendChild(b);});return h;});
   const back=document.createElement('button');back.type='button';back.id='settingsBack';back.setAttribute('aria-label','Kembali');back.innerHTML='<i class="fa-solid fa-chevron-left"></i>';
@@ -6603,7 +6605,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     if(cur[0]==='concat'||sig!==last){last=sig;
       g.setLayoutProperty('poi','text-field',['match',base.key,k,base.name,'']);
       g.setLayoutProperty('poi','icon-image',['match',base.key,k,['concat','poi-',base.key],'']);}
-    const fd=k.includes('flood')?'visible':'none';if(g.getLayer('fld')&&(g.getLayoutProperty('fld','visibility')||'visible')!==fd)g.setLayoutProperty('fld','visibility',fd);
+    const fd=(k.includes('flood')&&(window.mnAlertCfg?window.mnAlertCfg.flood:true))?'visible':'none';if(g.getLayer('fld')&&(g.getLayoutProperty('fld','visibility')||'visible')!==fd)g.setLayoutProperty('fld','visibility',fd);
     const sg=k.includes('signal')?'visible':'none';if(g.getLayer('sig')&&(g.getLayoutProperty('sig','visibility')||'visible')!==sg)g.setLayoutProperty('sig','visibility',sg);
     const ev=k.includes('ev')?'visible':'none';if(g.getLayer('evx')&&(g.getLayoutProperty('evx','visibility')||'visible')!==ev)g.setLayoutProperty('evx','visibility',ev);}
   const save=()=>{try{localStorage.setItem('musafirLayers',JSON.stringify({off,navMin}));}catch(e){}apply();};
@@ -7076,6 +7078,7 @@ document.getElementById('testPrayerNote').onclick=()=>{
 (function(){
   const API='https://api.data.gov.my/';
   const COL={normal:'#22c55e',alert:'#eab308',warning:'#f97316',danger:'#dc2626'};
+  const cfg=()=>window.mnAlertCfg||{flood:true,weather:true,landslide:true,fire:false,voice:true,dist:1000};
   const ms=()=>state.lang!=='en';
   const SEV={alert:['waspada','Alert'],warning:['amaran','Warning'],danger:['bahaya','Danger']};
   let stations=[];
@@ -7115,14 +7118,14 @@ document.getElementById('testPrayerNote').onclick=()=>{
   note.querySelector('button').onclick=hideNote;
   function alertUser(title,body,severe,speak){note.className=severe?'danger':'';note.querySelector('b').textContent=title;note.querySelector('small').textContent=body;
     void note.offsetWidth;note.classList.add('show');clearTimeout(nt);nt=setTimeout(hideNote,14000);
-    if(speak&&state.isNavigating&&typeof speakText==='function')speakText(speak,{force:true});}
+    if(speak&&cfg().voice&&state.isNavigating&&typeof speakText==='function')speakText(speak,{force:true});}
   // ---- stesen dekat route ----
   const told=new Set();
-  function checkRoute(){const r=state.activeRoute;if(!r||!r.polyCoords||!stations.length)return;
+  function checkRoute(){const r=state.activeRoute;if(!cfg().flood||!r||!r.polyCoords||!stations.length)return;
     const pts=r.polyCoords.filter((_,i)=>i%Math.max(1,Math.floor(r.polyCoords.length/150))===0);
     const risky=stations.filter(x=>x.st==='warning'||x.st==='danger');
     for(const x of risky){const key=x.name+x.st;if(told.has(key))continue;
-      if(pts.some(p=>haversineMeters(p[0],p[1],x.lat,x.lng)<1000)){told.add(key);
+      if(pts.some(p=>haversineMeters(p[0],p[1],x.lat,x.lng)<cfg().dist)){told.add(key);
         const sv=SEV[x.st][ms()?0:1];
         alertUser(ms()?`Aras sungai tahap ${sv}`:`River level: ${SEV[x.st][1]}`,ms()?`${x.name} berhampiran laluan anda. Berhati-hati dan elakkan kawasan rendah.`:`${x.name} is near your route. Take care and avoid low-lying areas.`,x.st==='danger',
           ms()?`Berhati-hati. Aras sungai berhampiran ${x.name} berada pada tahap ${sv}.`:`Caution. The river level near ${x.name} is at ${SEV[x.st][1].toLowerCase()} level.`);
@@ -7130,23 +7133,27 @@ document.getElementById('testPrayerNote').onclick=()=>{
   let lastRoute=null;setInterval(()=>{if(state.activeRoute!==lastRoute){lastRoute=state.activeRoute;checkRoute();}},3000);
   // ---- muat data ----
   async function loadStations(){
+    if(!cfg().flood)return;
     try{const r=await fetch(API+'flood-warning?limit=3000',{signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('HTTP '+r.status);
       const j=await r.json(),list=Array.isArray(j)?j:(j.data||j.results||[]);
       stations=list.map(parse).filter(Boolean);if(!stations.length)throw new Error('format tidak dikenali');
       fc={type:'FeatureCollection',features:stations.map(x=>({type:'Feature',properties:{name:x.name,st:x.st,lvl:x.lvl,district:x.district,state:x.state},geometry:{type:'Point',coordinates:[x.lng,x.lat]}}))};
       draw();checkRoute();
     }catch(e){console.warn('Data banjir:',e);}}
-  async function loadWarnings(){
+  async function loadWarnings(force){
+    if(!cfg().weather&&!cfg().landslide)return;
     try{const r=await fetch(API+'weather/warning?limit=20',{signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('HTTP '+r.status);
       const list=await r.json(),now=Date.now();
       const act=(Array.isArray(list)?list:[]).filter(w=>{const a=Date.parse(w.valid_from),b=Date.parse(w.valid_to);return (!a||a<=now)&&(!b||b>=now);})
-        .filter(w=>/banjir|hujan lebat|hujan berterusan|flood|heavy rain|continuous rain|thunderstorm|ribut petir/i.test([w.heading_bm,w.heading_en,w.text_bm,w.text_en].join(' ')));
+        .filter(w=>/banjir|hujan lebat|hujan berterusan|flood|heavy rain|continuous rain|thunderstorm|ribut petir|tanah runtuh|landslide/i.test([w.heading_bm,w.heading_en,w.text_bm,w.text_en].join(' ')));
       if(!act.length)return;const w=act[0],key='mnWarn'+(w.warning_issue&&w.warning_issue.issued||w.heading_en);
-      try{if(localStorage.getItem(key))return;localStorage.setItem(key,'1');}catch(e){}
-      alertUser(ms()?(w.heading_bm||w.heading_en):(w.heading_en||w.heading_bm),(ms()?(w.text_bm||w.text_en):(w.text_en||w.text_bm)||'').slice(0,160)+' — MetMalaysia',false);
+      try{if(!force&&localStorage.getItem(key))return;localStorage.setItem(key,'1');}catch(e){}
+      const all=[w.heading_bm,w.heading_en,w.text_bm,w.text_en].join(' '),slide=cfg().landslide&&/hujan lebat|hujan berterusan|heavy rain|continuous rain|tanah runtuh|landslide/i.test(all);
+      alertUser(ms()?(w.heading_bm||w.heading_en):(w.heading_en||w.heading_bm),(slide?(ms()?'Risiko tanah runtuh di kawasan cerun. ':'Landslide risk on slopes. '):'')+((ms()?(w.text_bm||w.text_en):(w.text_en||w.text_bm))||'').slice(0,150)+' — MetMalaysia',false);
     }catch(e){console.warn('Amaran cuaca:',e);}}
   (function wait(){if(!state.map||!state.map.gl)return setTimeout(wait,500);gl=state.map.gl;gl.on('style.load',draw);
     loadStations();setInterval(loadStations,10*60*1000);setTimeout(loadWarnings,6000);})();
+  window.mnReloadAlerts=()=>{told.clear();loadStations();loadWarnings(true);};
 })();
 </script>
 <style>
@@ -7154,6 +7161,115 @@ document.getElementById('testPrayerNote').onclick=()=>{
 #alertNote.danger{background:#991b1b}#alertNote.show{opacity:1;visibility:visible;transform:none}
 #alertNote>i{font-size:22px}#alertNote div{flex:1;min-width:0}#alertNote b,#alertNote small{display:block}#alertNote small{font-size:12px;opacity:.9;line-height:1.35}
 #alertNote button{min-width:56px;min-height:44px;border-radius:14px;background:#fff;color:#7c2d12;font-weight:900}
+</style>
+<script>
+/* Panel Amaran Bencana + titik panas (NASA FIRMS) */
+(function(){
+  const D={flood:true,weather:true,landslide:true,fire:false,voice:true,dist:1000,key:''};
+  let cfg={...D};try{cfg={...D,...JSON.parse(localStorage.getItem('musafirAlerts')||'{}')};}catch(e){}
+  window.mnAlertCfg=cfg;
+  const save=()=>{try{localStorage.setItem('musafirAlerts',JSON.stringify(cfg));}catch(e){}};
+  const ms=()=>state.lang!=='en';
+  const T={ms:{
+      t:'Amaran bencana',intro:'Amaran ini bantuan sahaja dan tidak menggantikan arahan pihak berkuasa. Dalam kecemasan hubungi 999.',
+      flood:['Banjir (aras sungai)','Stesen JPS. Notifikasi bila laluan dekat stesen tahap amaran atau bahaya.'],
+      weather:['Amaran cuaca','Hujan lebat, hujan berterusan dan ribut petir dari MetMalaysia.'],
+      landslide:['Risiko tanah runtuh','Dianggar daripada amaran hujan lebat atau berterusan. Bukan data cerun sebenar.'],
+      fire:['Titik panas kebakaran','Satelit NASA FIRMS. Perlukan MAP_KEY percuma. Termasuk bakaran terbuka dan belum tentu kebakaran hutan.'],
+      key:'NASA FIRMS MAP_KEY',keyHint:'Tampal kunci di sini',voice:['Suara amaran','Bacakan amaran semasa navigasi.'],
+      dist:'Jarak amaran dari laluan',near:'500 m',mid:'1 km',far:'2 km',
+      src:'Sumber: data.gov.my (JPS, MetMalaysia) dan NASA FIRMS. Data mungkin lewat atau tidak lengkap.'},
+    en:{t:'Disaster alerts',intro:'These alerts are a guide only and do not replace official instructions. In an emergency call 999.',
+      flood:['Floods (river levels)','JPS stations. Notifies when your route passes near an alert or danger-level station.'],
+      weather:['Weather warnings','Heavy rain, continuous rain and thunderstorm warnings from MetMalaysia.'],
+      landslide:['Landslide risk','Estimated from heavy or continuous rain warnings. Not real slope data.'],
+      fire:['Fire hotspots','NASA FIRMS satellite data. Needs a free MAP_KEY. Includes open burning and is not always a forest fire.'],
+      key:'NASA FIRMS MAP_KEY',keyHint:'Paste your key here',voice:['Alert voice','Read alerts aloud while navigating.'],
+      dist:'Alert distance from route',near:'500 m',mid:'1 km',far:'2 km',
+      src:'Source: data.gov.my (JPS, MetMalaysia) and NASA FIRMS. Data may be delayed or incomplete.'}};
+  const panel=document.getElementById('alertsPanel');
+  function row(k,t){return `<label class="al-row"><span><b>${t[k][0]}</b><small>${t[k][1]}</small></span><input type="checkbox" class="al-sw" data-k="${k}" ${cfg[k]?'checked':''}></label>`;}
+  function render(){const t=T[ms()?'ms':'en'];
+    panel.innerHTML=`<p class="al-intro">${t.intro}</p>`+['flood','weather','landslide','fire'].map(k=>row(k,t)).join('')+
+      `<div class="al-key ${cfg.fire?'':'off'}"><b>${t.key}</b><input type="password" id="alKey" placeholder="${t.keyHint}" value="${cfg.key||''}" autocomplete="off"></div>`+row('voice',t)+
+      `<div class="al-row"><span><b>${t.dist}</b></span><div class="flex gap-1" id="alDist">${[['near',500],['mid',1000],['far',2000]].map(([n,v])=>`<button type="button" class="clk ${cfg.dist===v?'on':''}" data-v="${v}">${t[n]}</button>`).join('')}</div></div>`+
+      `<p class="al-src">${t.src}</p>`;
+    panel.querySelectorAll('.al-sw').forEach(i=>i.onchange=()=>{cfg[i.dataset.k]=i.checked;save();
+      if(['flood','weather','landslide'].includes(i.dataset.k)&&i.checked&&window.mnReloadAlerts)window.mnReloadAlerts();
+      if(i.dataset.k==='fire'){panel.querySelector('.al-key').classList.toggle('off',!i.checked);fireReload();}});
+    panel.querySelector('#alKey').onchange=e=>{cfg.key=e.target.value.trim();save();fireReload();};
+    panel.querySelectorAll('#alDist .clk').forEach(b=>b.onclick=()=>{cfg.dist=+b.dataset.v;save();render();});}
+  render();const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);render();};
+  // ---- titik panas ----
+  let gl=null,spots=[],fc={type:'FeatureCollection',features:[]},last=null,busy=false;
+  const told=new Set();
+  function draw(){if(!gl||!state.map.ready||!gl.getSource('omt'))return;
+    if(gl.getSource('fir')){gl.getSource('fir').setData(fc);return;}
+    gl.addSource('fir',{type:'geojson',data:fc});
+    gl.addLayer({id:'fir',type:'circle',source:'fir',minzoom:7,paint:{'circle-radius':7,'circle-color':'#f97316','circle-opacity':.9,'circle-stroke-color':'#fff','circle-stroke-width':2}});
+    gl.on('click','fir',e=>{const p=e.features[0].properties;new maplibregl.Popup({focusAfterOpen:false,maxWidth:'250px'}).setLngLat(e.lngLat).setHTML(
+      `<b>${ms()?'Titik panas (satelit)':'Satellite hotspot'}</b><br><small>${p.date} ${p.time} UTC</small><br>${ms()?'Keyakinan':'Confidence'}: ${p.conf}${p.frp?`<br>FRP: ${p.frp} MW`:''}<br><small>${ms()?'Belum tentu kebakaran hutan. Sumber: NASA FIRMS':'Not always a forest fire. Source: NASA FIRMS'}</small>`).addTo(gl);});}
+  function csv(text){const L=text.trim().split('\n');if(L.length<2||!/latitude/i.test(L[0]))return [];const h=L[0].split(',');const ix=n=>h.indexOf(n);
+    return L.slice(1).map(l=>{const c=l.split(',');return {lat:+c[ix('latitude')],lng:+c[ix('longitude')],date:c[ix('acq_date')],time:c[ix('acq_time')],conf:(c[ix('confidence')]||'').trim(),frp:c[ix('frp')]};}).filter(x=>Number.isFinite(x.lat)&&x.conf!=='l'&&x.conf!=='low');}
+  async function loadFire(){
+    if(!cfg.fire||!cfg.key||!gl||busy)return;const c=gl.getCenter();
+    if(last&&haversineMeters(last.lat,last.lng,c.lat,c.lng)<40000&&Date.now()-last.t<30*60*1000)return;
+    busy=true;last={lat:c.lat,lng:c.lng,t:Date.now()};
+    try{const box=[c.lng-.9,c.lat-.9,c.lng+.9,c.lat+.9].map(v=>v.toFixed(3)).join(',');
+      const r=await fetch(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(cfg.key)}/VIIRS_SNPP_NRT/${box}/1`,{signal:AbortSignal.timeout(15000)});
+      const txt=await r.text();if(!r.ok||!/latitude/i.test(txt))throw new Error(txt.slice(0,80)||('HTTP '+r.status));
+      spots=csv(txt);fc={type:'FeatureCollection',features:spots.map(x=>({type:'Feature',properties:{date:x.date,time:x.time,conf:x.conf,frp:x.frp},geometry:{type:'Point',coordinates:[x.lng,x.lat]}}))};
+      draw();checkFire();
+    }catch(e){console.warn('Titik panas:',e);last=null;showToast(ms()?'Data titik panas tidak dapat dimuat. Semak MAP_KEY dan internet.':'Could not load hotspot data. Check the MAP_KEY and your internet.',4000);}finally{busy=false;}}
+  function checkFire(){const r=state.activeRoute;if(!cfg.fire||!r||!r.polyCoords||!spots.length)return;
+    const pts=r.polyCoords.filter((_,i)=>i%Math.max(1,Math.floor(r.polyCoords.length/150))===0);
+    const hit=spots.find(x=>!told.has(x.lat.toFixed(2)+x.lng.toFixed(2))&&pts.some(p=>haversineMeters(p[0],p[1],x.lat,x.lng)<cfg.dist));
+    if(!hit)return;told.add(hit.lat.toFixed(2)+hit.lng.toFixed(2));
+    const n=document.getElementById('alertNote');if(!n)return;
+    n.className='';n.querySelector('b').textContent=ms()?'Titik panas berhampiran laluan':'Fire hotspot near your route';
+    n.querySelector('small').textContent=ms()?'Asap atau jerebu mungkin menjejaskan penglihatan. Kurangkan kelajuan dan hidupkan lampu.':'Smoke or haze may reduce visibility. Slow down and use your lights.';
+    void n.offsetWidth;n.classList.add('show');setTimeout(()=>n.classList.remove('show'),14000);
+    if(cfg.voice&&state.isNavigating)speakText(ms()?'Berhati-hati. Terdapat titik panas kebakaran berhampiran laluan. Asap boleh menjejaskan penglihatan.':'Caution. A fire hotspot is near your route. Smoke may reduce visibility.',{force:true});}
+  function fireReload(){last=null;if(!cfg.fire){if(gl&&gl.getSource('fir')){fc={type:'FeatureCollection',features:[]};gl.getSource('fir').setData(fc);}return;}loadFire();}
+  let lr=null;setInterval(()=>{if(state.activeRoute!==lr){lr=state.activeRoute;checkFire();}},3000);
+  (function wait(){if(!state.map||!state.map.gl)return setTimeout(wait,500);gl=state.map.gl;gl.on('style.load',draw);gl.on('moveend',loadFire);setTimeout(loadFire,2500);})();
+})();
+</script>
+<style>
+.al-intro,.al-src{font-size:12px;opacity:.75;line-height:1.45}
+.al-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-radius:16px;background:rgba(148,163,184,.14)}
+.al-row b{display:block;font-size:13px}.al-row small{display:block;font-size:11px;opacity:.7;margin-top:2px;line-height:1.35}
+.al-sw{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;border-radius:14px;background:#94a3b8;position:relative;transition:background .2s;cursor:pointer}
+.al-sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.al-sw:checked{background:#10b981}.al-sw:checked::after{transform:translateX(18px)}
+.al-key{padding:12px;border-radius:16px;background:rgba(148,163,184,.14);transition:opacity .2s}.al-key.off{opacity:.45;pointer-events:none}
+.al-key b{display:block;font-size:12px;margin-bottom:6px}.al-key input{width:100%;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.7);color:#0f172a;font-size:13px}
+html.dark .al-key input{background:rgba(15,23,42,.7);color:#f1f5f9}
+</style>
+<script>
+/* Kredit dan sumber data */
+(function(){
+  const sec=document.querySelector('[data-settings-panel="about"]');if(!sec)return;
+  const box=document.createElement('div');box.id='creditsBox';sec.appendChild(box);
+  const R=[
+    ['Peta','Map','Penyumbang OpenStreetMap (lesen ODbL), jubin vektor OpenFreeMap, enjin MapLibre GL JS.','OpenStreetMap contributors (ODbL), OpenFreeMap vector tiles, MapLibre GL JS engine.'],
+    ['Laluan dan carian','Routing and search','OSRM, Nominatim, Photon (Komoot) dan Overpass API.','OSRM, Nominatim, Photon (Komoot) and Overpass API.'],
+    ['Waktu solat','Prayer times','JAKIM e-Solat.','JAKIM e-Solat.'],
+    ['Pengecas EV','EV chargers','MEVnet, PLANMalaysia, dan OpenStreetMap.','MEVnet by PLANMalaysia, and OpenStreetMap.'],
+    ['Amaran bencana','Disaster alerts','data.gov.my (JPS dan MetMalaysia) dan NASA FIRMS.','data.gov.my (JPS and MetMalaysia) and NASA FIRMS.'],
+    ['Antara muka','Interface','Font Awesome, Tailwind CSS dan fon Inter.','Font Awesome, Tailwind CSS and the Inter typeface.']];
+  function paint(){const ms=state.lang!=='en';
+    box.innerHTML=`<div class="cr-card"><div class="cr-title"><i class="fa-solid fa-heart"></i> ${ms?'Kredit dan sumber data':'Credits and data sources'}</div>`+
+      R.map(r=>`<div class="cr-row"><b>${ms?r[0]:r[1]}</b><span>${ms?r[2]:r[3]}</span></div>`).join('')+
+      `<p class="cr-note">${ms?'Terima kasih kepada semua penyumbang sumber terbuka. Data pihak ketiga mungkin lewat atau tidak lengkap, dan tidak menggantikan papan tanda atau arahan pihak berkuasa.':'Thanks to all open-source contributors. Third-party data may be delayed or incomplete and does not replace road signs or official instructions.'}</p></div>`;}
+  paint();const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);paint();};
+})();
+</script>
+<style>
+.cr-card{padding:14px;border-radius:18px;background:rgba(148,163,184,.14)}
+.cr-title{font-size:12px;font-weight:800;margin-bottom:8px}.cr-title i{color:#10b981;margin-right:4px}
+.cr-row{padding:8px 0;border-top:1px solid rgba(148,163,184,.2)}.cr-row b{display:block;font-size:12px}.cr-row span{display:block;font-size:11px;opacity:.75;line-height:1.4}
+.cr-note{font-size:10.5px;opacity:.65;margin-top:8px;line-height:1.4}
 </style>
 </body>
 </html>
