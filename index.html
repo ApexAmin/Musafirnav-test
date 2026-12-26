@@ -6592,7 +6592,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
   const tl=window.toggleLanguage;window.toggleLanguage=function(){tl.apply(this,arguments);syncVoice();};
   syncVoice();
   // ---------- Tapis mercu tanda ----------
-  const G=[['Masjid',['mosque'],'#059669'],['Rumah ibadat lain',['church','temple'],'#7c3aed'],['Lampu isyarat',['signal'],'#16a34a'],['Makan',['food'],'#92400e'],['Stesen minyak',['fuel'],'#475569'],['Pengecas EV',['ev'],'#0ea5e9'],['Parking',['parking'],'#1d4ed8'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
+  const G=[['Masjid',['mosque'],'#059669'],['Rumah ibadat lain',['church','temple'],'#7c3aed'],['Lampu isyarat',['signal'],'#16a34a'],['Banjir (Flood)',['flood'],'#dc2626'],['Makan',['food'],'#92400e'],['Stesen minyak',['fuel'],'#475569'],['Pengecas EV',['ev'],'#0ea5e9'],['Parking',['parking'],'#1d4ed8'],['Beli-belah',['mall'],'#db2777'],['Pendidikan',['school'],'#ca8a04'],['Kecemasan',['hospital','police'],'#dc2626'],['Transit',['transit'],'#2563eb'],['Lain-lain',['bank','hotel','park','other'],'#64748b']];
   let off=[],navMin=false,base=null;
   try{const c=JSON.parse(localStorage.getItem('musafirLayers'));off=c.off;navMin=c.navMin;}catch(e){}
   const shown=()=>{let k=G.filter(g=>!off.includes(g[0])&&(!navMin||!state.isNavigating||['Masjid','Lampu isyarat','Stesen minyak','Pengecas EV','Kecemasan'].includes(g[0]))).flatMap(g=>g[1]);return k.length?k:['none'];};
@@ -6603,6 +6603,7 @@ html:not(.dark) #settingsModal .set-group{opacity:1;color:#475569}
     if(cur[0]==='concat'||sig!==last){last=sig;
       g.setLayoutProperty('poi','text-field',['match',base.key,k,base.name,'']);
       g.setLayoutProperty('poi','icon-image',['match',base.key,k,['concat','poi-',base.key],'']);}
+    const fd=k.includes('flood')?'visible':'none';if(g.getLayer('fld')&&(g.getLayoutProperty('fld','visibility')||'visible')!==fd)g.setLayoutProperty('fld','visibility',fd);
     const sg=k.includes('signal')?'visible':'none';if(g.getLayer('sig')&&(g.getLayoutProperty('sig','visibility')||'visible')!==sg)g.setLayoutProperty('sig','visibility',sg);
     const ev=k.includes('ev')?'visible':'none';if(g.getLayer('evx')&&(g.getLayoutProperty('evx','visibility')||'visible')!==ev)g.setLayoutProperty('evx','visibility',ev);}
   const save=()=>{try{localStorage.setItem('musafirLayers',JSON.stringify({off,navMin}));}catch(e){}apply();};
@@ -7070,5 +7071,89 @@ document.getElementById('testPrayerNote').onclick=()=>{
     return open.apply(this,arguments);};
 })();
 </script>
+<script>
+/* Amaran banjir: aras sungai (JPS) dan amaran cuaca (MetMalaysia) melalui data.gov.my */
+(function(){
+  const API='https://api.data.gov.my/';
+  const COL={normal:'#22c55e',alert:'#eab308',warning:'#f97316',danger:'#dc2626'};
+  const ms=()=>state.lang!=='en';
+  const SEV={alert:['waspada','Alert'],warning:['amaran','Warning'],danger:['bahaya','Danger']};
+  let stations=[];
+  // ---- baca rekod stesen dengan toleransi nama medan ----
+  const flat=(o,pre='',out={})=>{for(const k in o){const v=o[k],n=(pre+k).toLowerCase();if(v&&typeof v==='object'&&!Array.isArray(v))flat(v,n+'_',out);else out[n]=v;}return out;};
+  const num=v=>{const n=parseFloat(v);return Number.isFinite(n)?n:null;};
+  const pick=(f,re,not)=>{const k=Object.keys(f).find(k=>re.test(k)&&!(not&&not.test(k))&&f[k]!==null&&f[k]!=='');return k?f[k]:null;};
+  function parse(rec){const f=flat(rec);
+    const lat=num(pick(f,/(^|_)lat(itude)?$/)),lng=num(pick(f,/(^|_)(lon|lng|long|longitude)$/));if(lat===null||lng===null)return null;
+    const name=pick(f,/(station|stesen|^name|_name$|nama)/,/(district|daerah|state|negeri|basin|river_name)/)||pick(f,/name|nama/)||'Stesen';
+    const T=re=>num(pick(f,re)),lvl=num(pick(f,/(water_?level|paras_?air|^level$|_level$|current|latest)/,/(alert|waspada|warn|amaran|danger|bahaya|normal|threshold)/));
+    const a=T(/(alert|waspada)/),w=T(/(warn|amaran)/),d=T(/(danger|bahaya)/);
+    let st='normal';
+    if(lvl!==null){if(d!==null&&lvl>=d)st='danger';else if(w!==null&&lvl>=w)st='warning';else if(a!==null&&lvl>=a)st='alert';}
+    else{const t=String(pick(f,/status/)||'').toLowerCase();if(/bahaya|danger/.test(t))st='danger';else if(/amaran|warn/.test(t))st='warning';else if(/waspada|alert/.test(t))st='alert';}
+    return {name:String(name),lat,lng,lvl,st,district:pick(f,/(district|daerah)/)||'',state:pick(f,/(state|negeri)/)||''};}
+  // ---- lapisan peta ----
+  let gl=null,fc={type:'FeatureCollection',features:[]};
+  function draw(){if(!gl||!state.map.ready||!gl.getSource('omt'))return;
+    if(gl.getSource('fld'))return gl.getSource('fld').setData(fc);
+    gl.addSource('fld',{type:'geojson',data:fc});
+    gl.addLayer({id:'fld',type:'circle',source:'fld',minzoom:7,
+      filter:['any',['!=',['get','st'],'normal'],['>=',['zoom'],10]],
+      paint:{'circle-radius':['match',['get','st'],'danger',10,'warning',9,'alert',8,6],'circle-color':['match',['get','st'],'danger',COL.danger,'warning',COL.warning,'alert',COL.alert,COL.normal],'circle-stroke-color':'#fff','circle-stroke-width':2}});
+    gl.on('click','fld',e=>{const p=e.features[0].properties,sv=SEV[p.st];
+      new maplibregl.Popup({focusAfterOpen:false,maxWidth:'240px'}).setLngLat(e.lngLat).setHTML(
+        `<b>${p.name}</b><br><small>${[p.district,p.state].filter(Boolean).join(', ')}</small><br>`+
+        `${ms()?'Status':'Status'}: <b style="color:${COL[p.st]}">${p.st==='normal'?(ms()?'Normal':'Normal'):sv[ms()?0:1]}</b>`+
+        (p.lvl!=null&&p.lvl!=='null'?`<br>${ms()?'Paras air':'Water level'}: ${p.lvl} m`:'')+
+        `<br><small>${ms()?'Sumber: data.gov.my (JPS)':'Source: data.gov.my (JPS)'}</small>`).addTo(gl);});
+    gl.on('mouseenter','fld',()=>gl.getCanvas().style.cursor='pointer');gl.on('mouseleave','fld',()=>gl.getCanvas().style.cursor='');}
+  // ---- notifikasi ----
+  const note=document.createElement('div');note.id='alertNote';
+  note.innerHTML='<i class="fa-solid fa-triangle-exclamation"></i><div><b></b><small></small></div><button type="button">OK</button>';
+  document.body.appendChild(note);let nt;
+  const hideNote=()=>{clearTimeout(nt);note.classList.remove('show');};
+  note.querySelector('button').onclick=hideNote;
+  function alertUser(title,body,severe,speak){note.className=severe?'danger':'';note.querySelector('b').textContent=title;note.querySelector('small').textContent=body;
+    void note.offsetWidth;note.classList.add('show');clearTimeout(nt);nt=setTimeout(hideNote,14000);
+    if(speak&&state.isNavigating&&typeof speakText==='function')speakText(speak,{force:true});}
+  // ---- stesen dekat route ----
+  const told=new Set();
+  function checkRoute(){const r=state.activeRoute;if(!r||!r.polyCoords||!stations.length)return;
+    const pts=r.polyCoords.filter((_,i)=>i%Math.max(1,Math.floor(r.polyCoords.length/150))===0);
+    const risky=stations.filter(x=>x.st==='warning'||x.st==='danger');
+    for(const x of risky){const key=x.name+x.st;if(told.has(key))continue;
+      if(pts.some(p=>haversineMeters(p[0],p[1],x.lat,x.lng)<1000)){told.add(key);
+        const sv=SEV[x.st][ms()?0:1];
+        alertUser(ms()?`Aras sungai tahap ${sv}`:`River level: ${SEV[x.st][1]}`,ms()?`${x.name} berhampiran laluan anda. Berhati-hati dan elakkan kawasan rendah.`:`${x.name} is near your route. Take care and avoid low-lying areas.`,x.st==='danger',
+          ms()?`Berhati-hati. Aras sungai berhampiran ${x.name} berada pada tahap ${sv}.`:`Caution. The river level near ${x.name} is at ${SEV[x.st][1].toLowerCase()} level.`);
+        break;}}}
+  let lastRoute=null;setInterval(()=>{if(state.activeRoute!==lastRoute){lastRoute=state.activeRoute;checkRoute();}},3000);
+  // ---- muat data ----
+  async function loadStations(){
+    try{const r=await fetch(API+'flood-warning?limit=3000',{signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json(),list=Array.isArray(j)?j:(j.data||j.results||[]);
+      stations=list.map(parse).filter(Boolean);if(!stations.length)throw new Error('format tidak dikenali');
+      fc={type:'FeatureCollection',features:stations.map(x=>({type:'Feature',properties:{name:x.name,st:x.st,lvl:x.lvl,district:x.district,state:x.state},geometry:{type:'Point',coordinates:[x.lng,x.lat]}}))};
+      draw();checkRoute();
+    }catch(e){console.warn('Data banjir:',e);}}
+  async function loadWarnings(){
+    try{const r=await fetch(API+'weather/warning?limit=20',{signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error('HTTP '+r.status);
+      const list=await r.json(),now=Date.now();
+      const act=(Array.isArray(list)?list:[]).filter(w=>{const a=Date.parse(w.valid_from),b=Date.parse(w.valid_to);return (!a||a<=now)&&(!b||b>=now);})
+        .filter(w=>/banjir|hujan lebat|hujan berterusan|flood|heavy rain|continuous rain|thunderstorm|ribut petir/i.test([w.heading_bm,w.heading_en,w.text_bm,w.text_en].join(' ')));
+      if(!act.length)return;const w=act[0],key='mnWarn'+(w.warning_issue&&w.warning_issue.issued||w.heading_en);
+      try{if(localStorage.getItem(key))return;localStorage.setItem(key,'1');}catch(e){}
+      alertUser(ms()?(w.heading_bm||w.heading_en):(w.heading_en||w.heading_bm),(ms()?(w.text_bm||w.text_en):(w.text_en||w.text_bm)||'').slice(0,160)+' — MetMalaysia',false);
+    }catch(e){console.warn('Amaran cuaca:',e);}}
+  (function wait(){if(!state.map||!state.map.gl)return setTimeout(wait,500);gl=state.map.gl;gl.on('style.load',draw);
+    loadStations();setInterval(loadStations,10*60*1000);setTimeout(loadWarnings,6000);})();
+})();
+</script>
+<style>
+#alertNote{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-bottom,0px)*0 + env(safe-area-inset-top,0px) + 78px);z-index:85;max-width:28rem;margin:auto;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:#92400e;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.28);opacity:0;visibility:hidden;transform:translateY(-16px);transition:.3s}
+#alertNote.danger{background:#991b1b}#alertNote.show{opacity:1;visibility:visible;transform:none}
+#alertNote>i{font-size:22px}#alertNote div{flex:1;min-width:0}#alertNote b,#alertNote small{display:block}#alertNote small{font-size:12px;opacity:.9;line-height:1.35}
+#alertNote button{min-width:56px;min-height:44px;border-radius:14px;background:#fff;color:#7c2d12;font-weight:900}
+</style>
 </body>
 </html>
